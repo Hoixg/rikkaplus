@@ -31,3 +31,14 @@
 5. 按用户要求，支付宝（`com.eg.android.AlipayGphone`）和微信（`com.tencent.mm`）从上游的应用限制名单移除，并同步工具说明；其他名单条目和执行逻辑保持不变。
 
 底层服务、截图和手势处理直接使用上游实现；没有额外添加快照 TTL、整页一致性校验、第三方辅助 APK、自动唤醒或新的操作限制。
+
+## Shizuku 自动恢复
+
+在「扩展管理 → Shizuku」开启「自动恢复无障碍」。开启前先在 Android 系统设置手动启用 RikkaPlus Phone Use，
+并启动 Shizuku、授权 RikkaPlus。开关默认关闭，授权记录只保存在当前安装中。
+
+聊天或定时任务实际调用 Phone Use 时，如果无障碍服务断开，应用会用现有 Shizuku 命令通道尝试恢复当前 Android 用户的
+RikkaPlus Phone Use 服务。恢复后仍要等服务连接成功才执行本次操作。原有悬浮窗要求及其他服务条目保留。
+
+如需停用 Phone Use，请先关闭 Shizuku 页的自动恢复，再在系统设置中关闭服务。Shizuku 停止或系统未重新连接时，
+调用会返回失败原因。手机重启后若 Shizuku 尚未启动，需要先启动 Shizuku。

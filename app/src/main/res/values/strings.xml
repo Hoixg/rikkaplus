@@ -1936,4 +1936,8 @@
   <string name="setting_page_preferences_notification_battery_optimization">Ignore battery optimization</string>
   <string name="setting_page_preferences_notification_battery_optimization_on">Allowed. Background generation is less likely to be stopped by the system</string>
   <string name="setting_page_preferences_notification_battery_optimization_off">Not allowed. The system may stop background generation to save battery</string>
+  <string name="setting_shizuku_phone_use_recovery">Automatically restore Phone Use</string>
+  <string name="setting_shizuku_phone_use_recovery_desc">If Phone Use disconnects, Shizuku can re-enable this app’s accessibility service when a chat or scheduled task needs it. Turn off this switch to stop automatic recovery.</string>
+  <string name="setting_shizuku_phone_use_recovery_setup">Start Shizuku, grant this app access, and turn on RikkaPlus Phone Use in Android accessibility settings first.</string>
+  <string name="setting_shizuku_phone_use_recovery_save_error">Could not save the recovery setting.</string>
 </resources>

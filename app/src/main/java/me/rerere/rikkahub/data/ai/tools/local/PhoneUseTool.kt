@@ -26,6 +26,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.phoneuse.PhoneController
 import me.rerere.rikkahub.phoneuse.PhoneElement
 import me.rerere.rikkahub.phoneuse.PhoneKey
+import me.rerere.rikkahub.phoneuse.PhoneUseRecoveryResult
 import me.rerere.rikkahub.phoneuse.PhoneScreen
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
 
@@ -47,6 +48,7 @@ private const val SCREENSHOT_MAX_SIDE = 1568
 
 // 应用刚被拉起时系统还在绑定无障碍服务，稍等一下再判定服务没在运行
 private const val SERVICE_CONNECT_WAIT_MS = 2000L
+private const val SERVICE_RECOVERY_WAIT_MS = 5000L
 
 /**
  * 不允许 AI 操作的应用：支付和银行类（支付宝、微信除外）
@@ -85,6 +87,7 @@ internal fun buildPhoneUseTool(
     saveScreenshot: (ByteArray) -> String,
     isFloatingWindowOn: () -> Boolean,
     isCheckedInSystem: () -> Boolean,
+    recoverService: suspend () -> PhoneUseRecoveryResult = { PhoneUseRecoveryResult.Disabled },
     isSelfInForeground: suspend () -> Boolean = ::isAppInForeground,
 ): Tool {
     val session = PhoneUseSession(
@@ -93,6 +96,7 @@ internal fun buildPhoneUseTool(
         saveScreenshot,
         isFloatingWindowOn,
         isCheckedInSystem,
+        recoverService,
         isSelfInForeground,
     )
     return Tool(
@@ -173,6 +177,7 @@ private class PhoneUseSession(
     private val saveScreenshot: (ByteArray) -> String,
     private val isFloatingWindowOn: () -> Boolean,
     private val isCheckedInSystem: () -> Boolean,
+    private val recoverService: suspend () -> PhoneUseRecoveryResult,
     private val isSelfInForeground: suspend () -> Boolean,
 ) {
     // 模型可能一次发出多个调用，手势和元素编号都依赖顺序
@@ -182,10 +187,27 @@ private class PhoneUseSession(
     private var lastScreen: PhoneScreen? = null
 
     private suspend fun awaitController(): PhoneController {
+        if (isCheckedInSystem()) {
+            withTimeoutOrNull(SERVICE_CONNECT_WAIT_MS) { manager.controller.filterNotNull().first() }
+                ?.let { return it }
+        }
+        manager.controller.value?.let { return it }
+        when (recoverService()) {
+            PhoneUseRecoveryResult.Requested -> return withTimeoutOrNull(SERVICE_RECOVERY_WAIT_MS) {
+                manager.controller.filterNotNull().first()
+            } ?: error(
+                "Shizuku restored the Phone Use setting, but the service did not reconnect. Ask the user to check accessibility settings."
+            )
+            PhoneUseRecoveryResult.ShizukuUnavailable ->
+                error("Phone Use recovery needs Shizuku to be running and authorized. Open Extensions > Shizuku to check it.")
+            PhoneUseRecoveryResult.Failed ->
+                error("Shizuku could not restore Phone Use. Ask the user to check Shizuku and turn on Phone Use in accessibility settings.")
+            PhoneUseRecoveryResult.Disabled -> Unit
+        }
         check(isCheckedInSystem()) {
             "Phone Use is not enabled. Ask the user to turn on \"RikkaPlus Phone Use\" in the system accessibility settings."
         }
-        return withTimeoutOrNull(SERVICE_CONNECT_WAIT_MS) { manager.controller.filterNotNull().first() } ?: error(
+        error(
             "\"RikkaPlus Phone Use\" is on in the system accessibility settings, but the system has stopped the service " +
                 "(some phones do this when the app is swiped away from recent apps) and will not restart it by itself. " +
                 "Ask the user to turn it off and on again in the accessibility settings. To keep it from happening again, " +
@@ -199,8 +221,10 @@ private class PhoneUseSession(
             "The background floating window is turned off, so the user cannot watch or stop you. " +
                 "Ask them to turn it on in Settings > Notifications (and grant the overlay permission) first."
         }
+        val action = params.string("action") ?: error("action is required")
+        require(action in ACTIONS) { "unknown action: $action, must be one of $ACTIONS" }
         val controller = manager.controller.value ?: awaitController()
-        when (val action = params.string("action") ?: error("action is required")) {
+        when (action) {
             "list_apps" -> text(
                 controller.listApps()
                     .filterNot { it.packageName in PHONE_USE_BLOCKED_APPS }

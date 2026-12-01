@@ -38,6 +38,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.ui.toast.ToastType
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.phoneuse.PhoneUseManager
+import me.rerere.rikkahub.phoneuse.PhoneUseRecovery
 import me.rerere.rikkahub.shizuku.ShizukuManager
 import me.rerere.rikkahub.shizuku.ShizukuStatus
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -47,6 +49,7 @@ import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.pages.setting.SettingVM
 import me.rerere.rikkahub.ui.theme.CustomColors
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import rikka.shizuku.Shizuku
 
 // `moe.shizuku.manager` is only the Java namespace / permission prefix, never an installed
@@ -68,6 +71,8 @@ fun SettingShizukuPage(vm: SettingVM = koinViewModel()) {
     val toaster = LocalToaster.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
+    val phoneUseManager = koinInject<PhoneUseManager>()
+    var autoRecover by remember { mutableStateOf(PhoneUseRecovery.isEnabled(ctx)) }
     var status by remember { mutableStateOf(ShizukuManager.status(ctx)) }
     fun refresh() {
         status = ShizukuManager.status(ctx)
@@ -207,6 +212,23 @@ fun SettingShizukuPage(vm: SettingVM = koinViewModel()) {
                     headlineContent = { Text(stringResource(R.string.setting_shizuku_approval_required)) },
                     supportingContent = { Text(stringResource(R.string.setting_shizuku_approval_required_desc)) },
                 )
+                if (PhoneUseManager.isSupported) {
+                    switchItem(
+                        checked = autoRecover,
+                        onCheckedChange = { enabled ->
+                            val error = when {
+                                enabled && (ShizukuManager.status(ctx) != ShizukuStatus.READY ||
+                                    phoneUseManager.controller.value == null) -> R.string.setting_shizuku_phone_use_recovery_setup
+                                !PhoneUseRecovery.setEnabled(ctx, enabled) -> R.string.setting_shizuku_phone_use_recovery_save_error
+                                else -> null
+                            }
+                            if (error == null) autoRecover = enabled
+                            else toaster.show(ctx.getString(error), type = ToastType.Error)
+                        },
+                        headlineContent = { Text(stringResource(R.string.setting_shizuku_phone_use_recovery)) },
+                        supportingContent = { Text(stringResource(R.string.setting_shizuku_phone_use_recovery_desc)) },
+                    )
+                }
             }
 
             CardGroup(

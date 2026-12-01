@@ -16,6 +16,7 @@ import me.rerere.rikkahub.phoneuse.PhoneElement
 import me.rerere.rikkahub.phoneuse.PhoneKey
 import me.rerere.rikkahub.phoneuse.PhoneScreen
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
+import me.rerere.rikkahub.phoneuse.PhoneUseRecoveryResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,12 +29,18 @@ class PhoneUseToolTest {
     private var selfInForeground = false
     private var floatingWindowOn = true
     private var checkedInSystem = false
+    private var recovery = PhoneUseRecoveryResult.Disabled
+    private var recoveryCalls = 0
     private val tool: Tool = buildPhoneUseTool(
         ownPackageName = "me.rerere.rikkahub",
         manager = manager,
         saveScreenshot = { "file:///screenshot.jpg" },
         isFloatingWindowOn = { floatingWindowOn },
         isCheckedInSystem = { checkedInSystem },
+        recoverService = {
+            recoveryCalls++
+            recovery
+        },
         isSelfInForeground = { selfInForeground },
     )
 
@@ -64,6 +71,42 @@ class PhoneUseToolTest {
     }
 
     @Test
+    fun `restores a disabled service and runs the pending action after it attaches`() = runTest {
+        recovery = PhoneUseRecoveryResult.Requested
+        launch {
+            delay(100)
+            manager.attach(controller)
+        }
+        assertTrue(call { put("action", "observe") }.contains("App: Demo"))
+        assertEquals(1, recoveryCalls)
+        call { put("action", "observe") }
+        assertEquals(1, recoveryCalls)
+    }
+
+    @Test
+    fun `restarts a stopped service only after waiting for its normal connection`() = runTest {
+        checkedInSystem = true
+        recovery = PhoneUseRecoveryResult.Requested
+        launch {
+            delay(2500)
+            manager.attach(controller)
+        }
+        assertTrue(call { put("action", "observe") }.contains("App: Demo"))
+        assertEquals(1, recoveryCalls)
+    }
+
+    @Test
+    fun `reports when Shizuku is unavailable or the restored service never attaches`() = runTest {
+        recovery = PhoneUseRecoveryResult.ShizukuUnavailable
+        var error = runCatching { call { put("action", "observe") } }.exceptionOrNull()
+        assertTrue(error!!.message!!.contains("needs Shizuku"))
+        recovery = PhoneUseRecoveryResult.Requested
+        error = runCatching { call { put("action", "observe") } }.exceptionOrNull()
+        assertTrue(error!!.message!!.contains("did not reconnect"))
+        assertEquals(2, recoveryCalls)
+    }
+
+    @Test
     fun `refuses to run while the floating window is off`() = runTest {
         manager.attach(controller)
         floatingWindowOn = false
@@ -75,6 +118,7 @@ class PhoneUseToolTest {
         }.exceptionOrNull()
         assertTrue(error!!.message!!.contains("floating window"))
         assertTrue(controller.keys.isEmpty())
+        assertEquals(0, recoveryCalls)
     }
 
     @Test

@@ -84,6 +84,8 @@ fun isFloatingChatWindowOn(context: Context, settings: Settings): Boolean =
 // 服务类只在 github 渠道里，这里按名字找
 private const val PHONE_USE_SERVICE_CLASS = "me.rerere.rikkahub.phoneuse.PhoneUseAccessibilityService"
 
+internal fun phoneUseComponent(context: Context) = ComponentName(context.packageName, PHONE_USE_SERVICE_CLASS)
+
 /**
  * 系统无障碍设置里是否勾选了 Phone Use。勾选了不代表服务在运行：
  * ColorOS 等系统在最近任务里划掉应用后会停掉服务，设置里却仍显示开启，也不会再自动绑定，只能让用户关掉重开。
@@ -93,7 +95,7 @@ fun isPhoneUseCheckedInSystem(context: Context): Boolean {
         context.contentResolver,
         android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
     ) ?: return false
-    val target = ComponentName(context.packageName, PHONE_USE_SERVICE_CLASS)
+    val target = phoneUseComponent(context)
     return enabled.split(':').any { ComponentName.unflattenFromString(it) == target }
 }
 
