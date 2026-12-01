@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.components.ai
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -52,11 +55,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,6 +77,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -80,6 +86,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.app.MultiWindowModeChangedInfo
+import androidx.core.util.Consumer
 import me.rerere.ui.toast.ToastType
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
@@ -587,6 +595,7 @@ private fun TextInputRow(
         }
 
         var isFocused by remember { mutableStateOf(false) }
+        ReleaseChatInputFocusInMultiWindow(isFocused)
         var isFullScreen by remember { mutableStateOf(false) }
         var completionList by remember { mutableStateOf<ChatCompletionList?>(null) }
         val receiveContentListener = remember(
@@ -738,6 +747,35 @@ private fun TextInputRow(
         if (isEditingReasoning && reasoningState != null) {
             FullScreenEditor(textState = reasoningState, placeholder = stringResource(R.string.chat_input_reasoning_placeholder)) {
                 isEditingReasoning = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseChatInputFocusInMultiWindow(inputFocused: Boolean) {
+    val activity = LocalActivity.current as? ComponentActivity ?: return
+    var inMultiWindow by remember(activity) { mutableStateOf(activity.isInMultiWindowMode) }
+    DisposableEffect(activity) {
+        val listener = Consumer<MultiWindowModeChangedInfo> { inMultiWindow = it.isInMultiWindowMode }
+        activity.addOnMultiWindowModeChangedListener(listener)
+        onDispose { activity.removeOnMultiWindowModeChangedListener(listener) }
+    }
+    if (!inMultiWindow) return
+
+    val focusManager = LocalFocusManager.current
+    val windowInfo = LocalWindowInfo.current
+    val imeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
+    val focused by rememberUpdatedState(inputFocused)
+    LaunchedEffect(windowInfo, focusManager) {
+        var previousImeVisible: Boolean? = null
+        // Observe window and IME changes only. A fresh focus request (such as a tap on the
+        // editor) must be allowed while the IME is still on its way up.
+        snapshotFlow { windowInfo.isWindowFocused to imeVisible }.collect { (windowFocused, visible) ->
+            val keyboardDismissed = !visible && previousImeVisible != false
+            previousImeVisible = visible
+            if (focused && (keyboardDismissed || !windowFocused)) {
+                focusManager.clearFocus(force = true)
             }
         }
     }
