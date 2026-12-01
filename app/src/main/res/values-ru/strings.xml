@@ -1864,8 +1864,9 @@
   <string name="quick_start_page_model_title">Выберите модель по умолчанию</string>
   <string name="quick_start_page_model_desc">Модель чата, используемая в новых диалогах. Если быстрая модель и модель перевода ещё не заданы, они тоже будут её использовать. Позже их можно изменить отдельно на странице «Модель по умолчанию».</string>
   <string name="quick_start_page_model_more">Дополнительные настройки модели по умолчанию</string>
-  <string name="quick_start_card_title">Модели пока недоступны</string>
-  <string name="quick_start_card_desc">Следуйте инструкции быстрого старта, чтобы настроить провайдера и модель по умолчанию.</string>
   <string name="setting_page_quick_start">Быстрый старт</string>
   <string name="setting_page_quick_start_desc">Пошаговая настройка провайдеров и моделей</string>
+  <string name="setting_page_preferences_notification_battery_optimization">Игнорировать оптимизацию батареи</string>
+  <string name="setting_page_preferences_notification_battery_optimization_on">Разрешено. Система реже останавливает фоновую генерацию</string>
+  <string name="setting_page_preferences_notification_battery_optimization_off">Не разрешено. Система может останавливать генерацию в фоне для экономии заряда батареи</string>
 </resources>

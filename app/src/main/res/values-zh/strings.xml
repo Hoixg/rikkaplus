@@ -1929,10 +1929,11 @@
   <string name="quick_start_page_service_settings">设置</string>
   <string name="quick_start_page_not_selected">未选择</string>
   <string name="quick_start_page_unnamed">未命名</string>
-  <string name="quick_start_card_title">还没有可用的模型</string>
-  <string name="quick_start_card_desc">跟着快速入门配置提供商和默认模型，即可开始聊天。</string>
   <string name="setting_page_quick_start">快速入门</string>
   <string name="setting_page_quick_start_desc">一步步配置提供商和模型</string>
   <string name="assistant_page_local_tools_phone_use_service_stopped">无障碍服务已被系统停止，但系统设置里仍显示开启（部分手机在最近任务中划掉应用后会这样）。请将此开关关闭再打开以进入设置，然后把 \"RikkaPlus Phone Use\" 关闭再重新打开。在最近任务中锁定 RikkaPlus 并允许自启动，可以降低再次发生的可能。</string>
   <string name="assistant_page_local_tools_phone_use_restart_service">请在无障碍设置中将 \"RikkaPlus Phone Use\" 关闭再重新打开</string>
+  <string name="setting_page_preferences_notification_battery_optimization">忽略电池优化</string>
+  <string name="setting_page_preferences_notification_battery_optimization_on">已允许。后台生成被系统中断的可能性更低</string>
+  <string name="setting_page_preferences_notification_battery_optimization_off">未允许。系统可能会为节省电量而停止后台生成</string>
 </resources>

@@ -1864,8 +1864,9 @@
   <string name="quick_start_page_ready_desc">يمكنك بدء المحادثة الآن. يمكن إعداد الميزات الاختيارية أدناه في أي وقت.</string>
   <string name="quick_start_page_setup_title">الإعداد خلال دقائق</string>
   <string name="quick_start_page_setup_desc">لا يوفّر RikkaPlus النماذج بنفسه، لذا عليك ربط مزوّد نماذج. أكمل الخطوتين المطلوبتين أدناه لبدء المحادثة.</string>
-  <string name="quick_start_card_title">لا توجد نماذج متاحة بعد</string>
-  <string name="quick_start_card_desc">اتبع دليل البدء السريع لإعداد مزوّد ونموذج افتراضي وبدء الدردشة.</string>
   <string name="setting_page_quick_start">البدء السريع</string>
   <string name="setting_page_quick_start_desc">أعدّ المزوّدين والنماذج خطوة بخطوة</string>
+  <string name="setting_page_preferences_notification_battery_optimization">تجاهل تحسين البطارية</string>
+  <string name="setting_page_preferences_notification_battery_optimization_on">مسموح. من غير المرجح أن يوقف النظام عملية التوليد في الخلفية</string>
+  <string name="setting_page_preferences_notification_battery_optimization_off">غير مسموح. قد يوقف النظام عملية التوليد في الخلفية لتوفير طاقة البطارية</string>
 </resources>

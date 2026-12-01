@@ -1864,8 +1864,9 @@
   <string name="quick_start_page_ready_desc">Du kannst jetzt mit dem Chatten beginnen. Die optionalen Funktionen unten kannst du jederzeit einrichten.</string>
   <string name="quick_start_page_setup_title">In wenigen Minuten eingerichtet</string>
   <string name="quick_start_page_setup_desc">RikkaPlus stellt keine eigenen Modelle bereit, daher musst du einen Modellanbieter verbinden. Schließe die beiden erforderlichen Schritte unten ab, um mit dem Chatten zu beginnen.</string>
-  <string name="quick_start_card_title">Noch keine Modelle verfügbar</string>
-  <string name="quick_start_card_desc">Folge dem Schnellstart, um einen Anbieter und ein Standardmodell einzurichten.</string>
   <string name="setting_page_quick_start">Schnellstart</string>
   <string name="setting_page_quick_start_desc">Anbieter und Modelle Schritt für Schritt einrichten</string>
+  <string name="setting_page_preferences_notification_battery_optimization">Akkuoptimierung ignorieren</string>
+  <string name="setting_page_preferences_notification_battery_optimization_on">Zugelassen. Die Hintergrundgenerierung wird vom System seltener beendet</string>
+  <string name="setting_page_preferences_notification_battery_optimization_off">Nicht erlaubt. Das System kann die Generierung im Hintergrund stoppen, um Akku zu sparen</string>
 </resources>

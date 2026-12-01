@@ -163,6 +163,7 @@ val appModule = module {
             automationRepository = get(),
             folderRepository = get(),
             backgroundShellManager = get(),
+            draftStore = get(),
         )
     }
 

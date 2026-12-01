@@ -1854,8 +1854,6 @@
   <string name="quick_start_page_model_title">기본 모델 선택</string>
   <string name="quick_start_page_model_desc">새 대화에서 사용되는 채팅 모델입니다. 빠른 모델과 번역 모델이 아직 설정되지 않았다면 이 모델이 함께 사용됩니다. 나중에 기본 모델 페이지에서 각각 변경할 수 있습니다.</string>
   <string name="quick_start_page_model_more">기본 모델 설정 더 보기</string>
-  <string name="quick_start_card_title">아직 사용 가능한 모델이 없습니다</string>
-  <string name="quick_start_card_desc">빠른 시작에 따라 제공자와 기본 모델을 설정하면 채팅을 시작할 수 있습니다.</string>
   <string name="setting_page_quick_start">빠른 시작</string>
   <string name="setting_page_quick_start_desc">제공자와 모델을 단계별로 설정하세요</string>
   <string name="quick_start_page_model_locked">이전 단계를 완료하고 모델을 추가하면 여기에서 사용할 수 있습니다.</string>
@@ -1868,4 +1866,7 @@
   <string name="quick_start_page_service_settings">설정</string>
   <string name="quick_start_page_not_selected">선택되지 않음</string>
   <string name="quick_start_page_unnamed">이름 없음</string>
+  <string name="setting_page_preferences_notification_battery_optimization">배터리 최적화 무시</string>
+  <string name="setting_page_preferences_notification_battery_optimization_on">허용됨. 백그라운드 생성이 시스템에 의해 중단될 가능성이 낮습니다</string>
+  <string name="setting_page_preferences_notification_battery_optimization_off">허용되지 않음. 배터리를 절약하기 위해 시스템이 백그라운드 생성을 중지할 수 있습니다.</string>
 </resources>

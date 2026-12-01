@@ -1864,8 +1864,9 @@
   <string name="quick_start_page_ready_desc">您現在可以開始聊天了。下方的選填功能可隨時設定。</string>
   <string name="quick_start_page_setup_title">幾分鐘即可完成設定</string>
   <string name="quick_start_page_setup_desc">RikkaPlus 本身不提供模型，因此您需要連接模型供應商。完成下方兩個必要步驟即可開始聊天。</string>
-  <string name="quick_start_card_title">尚無可用模型</string>
-  <string name="quick_start_card_desc">依照快速入門設定供應商與預設模型，即可開始聊天。</string>
   <string name="setting_page_quick_start">快速入門</string>
   <string name="setting_page_quick_start_desc">逐步設定供應商與模型</string>
+  <string name="setting_page_preferences_notification_battery_optimization">忽略電池最佳化</string>
+  <string name="setting_page_preferences_notification_battery_optimization_on">已允許。背景生成較不容易被系統停止</string>
+  <string name="setting_page_preferences_notification_battery_optimization_off">未允許。系統可能會為了節省電量而停止背景生成</string>
 </resources>
