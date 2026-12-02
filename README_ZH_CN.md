@@ -1,63 +1,30 @@
 <div align="center">
-  <img src="docs/icon.png" alt="RikkaPlus 图标" width="100" />
-  <h1>RikkaPlus</h1>
-  <p>基于 RikkaHub 的 Android AI 聊天客户端，由 Hoixg 维护。</p>
-
-[English](README.md) | 简体中文 | [繁體中文](README_ZH_TW.md)
+  <img src="docs/icon.png" alt="RikkaPlus 图标" width="96" />
+  <h1>RikkaPlus · custom</h1>
+  <p>基于 RikkaHub 的 Android AI 聊天客户端，RikkaPlus 的早期分支。</p>
 </div>
 
-<div align="center">
-  <img src="docs/img/poster.png" alt="RikkaHub" width="800" />
-</div>
+[English](README.md) · 简体中文 · [繁體中文](README_ZH_TW.md)
 
-RikkaPlus 持续同步 [RikkaHub](https://github.com/rikkahub/rikkahub)，同时改进聊天和工具使用体验。开发与发布分支为 `custom`。
+`custom` 保留 RikkaPlus 早期源码和 3.0.0 版本。当前开发和发布在 [`1.0` 分支](https://github.com/Hoixg/rikkaplus/tree/1.0) 进行。
 
-## 下载
+## 下载安装
 
-[从 RikkaPlus Releases 下载 APK](https://github.com/Hoixg/rikkaplus/releases)
+- **当前版本** · [1.0 最新正式版](https://github.com/Hoixg/rikkaplus/releases/latest)
+- **历史版本** · [custom 3.0.0 发布说明](https://github.com/Hoixg/rikkaplus/releases/tag/3.0.0) · [ARM64](https://github.com/Hoixg/rikkaplus/releases/download/3.0.0/app-arm64-v8a-release.apk) · [通用版](https://github.com/Hoixg/rikkaplus/releases/download/3.0.0/app-universal-release.apk) · [x86_64](https://github.com/Hoixg/rikkaplus/releases/download/3.0.0/app-x86_64-release.apk)
 
-- 大多数 Android 手机：`app-arm64-v8a-release.apk`
-- 通用安装包：`app-universal-release.apk`
-- x86_64 设备：`app-x86_64-release.apk`
+3.0.0 要求 Android 8.0 或更高版本，包名为 `me.rerere.rikkahub.custom`。1.0 分支的包名为 `io.github.hoixg.rikkaplus`，安装后是独立的应用。
 
-历史版本可能仍显示 **RikkaHub Custom**。包名保持 `me.rerere.rikkahub.custom`，沿用现有签名以支持覆盖升级。App 的后续更新从本仓库获取。
+## custom 已有功能
 
-## 本分支的改动
+- **AI 对话** · 配置多个 AI 供应商与助手，发送图片和文档，切换消息分支，渲染 Markdown、公式和 Mermaid 图表。
+- **上下文管理** · 查看 Token 用量，设置模型的上下文窗口，压缩长对话并管理待发消息。
+- **工作区与工具** · 在聊天中使用网络搜索、MCP、本地 Linux 工作区和 Termux，也可以设置定时任务来运行对话。
+- **媒体创作** · 审批后可在聊天中生成图片，也可在媒体创作页用兼容的供应商生成图片或视频。
+- **记忆与备份** · 以 Markdown 管理助手记忆，支持本地导出、WebDAV 和 S3 备份。
 
-- 改进发送队列处理和上下文用量指示器。
-- 取消上下文压缩的 5 分钟总时限，底层网络超时仍然生效。
-- 支持通过聊天工具生成图片，每次请求需要用户授权。
-- 简化模型删除，并持续同步上游的模型兼容性更新。
+## 源码与反馈
 
-## 基础功能
+使用 Kotlin 和 Jetpack Compose 开发，基于 [re-ovo](https://github.com/re-ovo) 与贡献者维护的 [RikkaHub](https://github.com/rikkahub/rikkahub)，遵循 [GNU AGPL v3 许可证](LICENSE)。
 
-- 多种 AI 供应商，自定义模型、API 地址、请求头和请求体。
-- 多模态消息、消息分支及自定义助手。
-- Markdown、代码、数学公式和 Mermaid 渲染。
-- 搜索、MCP 工具、记忆和供智能体使用的 Linux 工作区。
-- Material 3 Expressive 界面及深色模式。
-
-## 反馈与源码
-
-- [源码](https://github.com/Hoixg/rikkaplus/tree/custom)
-- [反馈 RikkaPlus 的问题](https://github.com/Hoixg/rikkaplus/issues)
-- [上游使用文档](https://docs.rikka-ai.com/zh/introduction)
-
-本分支的问题请反馈到 RikkaPlus。链接中的 RikkaHub 文档、社群和捐赠页面属于上游项目。
-
-## 开发
-
-使用 Android Studio 打开项目。主要技术为 Kotlin 和 Jetpack Compose。
-
-```bash
-./gradlew :app:compileDebugKotlin
-./gradlew :app:testDebugUnitTest :ai:testDebugUnitTest
-```
-
-本地构建需要相应的 Google Services 和签名配置，具体配置见 `app/build.gradle.kts`。
-
-## 上游与许可证
-
-RikkaPlus 基于 [re-ovo](https://github.com/re-ovo) 创建的 [RikkaHub](https://github.com/rikkahub/rikkahub)。感谢原作者及贡献者。
-
-项目保留 [GNU AGPL v3 许可证](LICENSE) 和原有版权声明。
+[反馈问题](https://github.com/Hoixg/rikkaplus/issues)时，请附上应用版本与分支。
