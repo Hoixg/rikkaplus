@@ -26,8 +26,8 @@ android {
         applicationId = "io.github.hoixg.rikkaplus"
         minSdk = 26
         targetSdk = 37
-        versionCode = 202
-        versionName = "3.3.2"
+        versionCode = 203
+        versionName = "3.3.4"
         manifestPlaceholders["appLabel"] = "@string/app_name"
 
         val appPackageName = requireNotNull(applicationId)
