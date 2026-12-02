@@ -609,8 +609,6 @@
   <string name="setting_display_page_custom_font_not_imported">ยังไม่ได้นำเข้าฟอนต์กำหนดเอง รองรับไฟล์ .ttf, .otf และ .ttc</string>
   <string name="setting_display_page_custom_font_remove">ลบฟอนต์กำหนดเอง</string>
   <string name="setting_display_page_custom_font_title">ฟอนต์กำหนดเอง</string>
-  <string name="setting_display_page_enable_auto_scroll_desc">เลื่อนไปที่ด้านล่างโดยอัตโนมัติเมื่อ AI กำลังสร้างเนื้อหา</string>
-  <string name="setting_display_page_enable_auto_scroll_title">เลื่อนอัตโนมัติ</string>
   <string name="setting_display_page_enable_blur_effect_desc">เปิดใช้เอฟเฟกต์เบลอที่แถบป้อนแชท</string>
   <string name="setting_display_page_enable_blur_effect_title">เปิดใช้เอฟเฟกต์เบลอ</string>
   <string name="setting_display_page_enable_latex_rendering_desc">แสดงนิพจน์ทางคณิตศาสตร์และสูตรโดยใช้ไวยากรณ์ LaTeX</string>
@@ -1869,4 +1867,8 @@
   <string name="assistant_page_local_tools_phone_use_service_off">บริการการช่วยเหลือพิเศษปิดอยู่ ปิดแล้วเปิดสวิตช์นี้อีกครั้งเพื่อเปิดการตั้งค่า หากระบบแสดงตัวเลือกนี้เป็นสีเทา ให้อนุญาตการตั้งค่าที่ถูกจำกัดสำหรับแอปนี้ในข้อมูลแอปก่อน</string>
   <string name="assistant_page_local_tools_phone_use_enable_service">เปิด \"RikkaPlus Phone Use\" ในการตั้งค่าการช่วยเหลือพิเศษ</string>
   <string name="assistant_page_local_tools_phone_use_service_stopped">ระบบได้หยุดบริการการช่วยเหลือพิเศษแล้ว แม้ว่าการตั้งค่าระบบยังแสดงว่าเปิดอยู่ (โทรศัพท์บางรุ่นทำเช่นนี้หลังจากปัดแอปออกจากแอปที่ใช้ล่าสุด) ปิดแล้วเปิดสวิตช์นี้อีกครั้งเพื่อเปิดการตั้งค่า จากนั้นปิดและเปิด \"RikkaPlus Phone Use\" ที่นั่น การล็อก RikkaPlus ไว้ในแอปที่ใช้ล่าสุดและอนุญาตให้เริ่มทำงานอัตโนมัติจะช่วยป้องกันไม่ให้เกิดซ้ำ</string>
+  <string name="setting_display_page_chat_scroll_mode_title">หลังส่ง</string>
+  <string name="setting_display_page_chat_scroll_mode_desc">ให้ข้อความของคุณอยู่ด้านบน หรือเลื่อนตามการตอบกลับ</string>
+  <string name="setting_display_page_chat_scroll_mode_pin">ปักหมุดข้อความของฉัน</string>
+  <string name="setting_display_page_chat_scroll_mode_follow">ติดตามการตอบกลับ</string>
 </resources>
