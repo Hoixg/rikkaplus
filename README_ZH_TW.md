@@ -1,42 +1,30 @@
 <div align="center">
-  <img src="docs/icon.png" alt="RikkaPlus 圖示" width="100" />
-  <h1>RikkaPlus · 1.0</h1>
-  <p>RikkaPlus 的主要開發與維護分支。</p>
-
-[English](README.md) | [简体中文](README_ZH_CN.md) | 繁體中文
+  <img src="docs/icon.png" alt="RikkaPlus 圖示" width="96" />
+  <h1>RikkaPlus</h1>
+  <p>支援工作區、瀏覽器工具與排程任務的 Android AI 聊天用戶端。</p>
 </div>
 
-## 分支定位
+[English](README.md) · [简体中文](README_ZH_CN.md) · 繁體中文
 
-`1.0` 是 RikkaPlus 的主要開發分支，基於 [RikkaHub](https://github.com/rikkahub/rikkahub) 上游，圍繞目前架構重新整理專案的客製化功能，作為後續持續開發的基礎。
+## 下載安裝
 
-這個分支以清楚的程式碼結構、可維護的功能實作與一致的互動體驗為主要方向。客製化功能依本分支的需求重新設計，並在維護過程中清理廢棄程式碼、冗餘相依項與不必要的資料邏輯。
+[**下載最新正式版 APK**](https://github.com/Hoixg/rikkaplus/releases/latest/download/app-github-release.apk) · [發布說明](https://github.com/Hoixg/rikkaplus/releases/latest) · [開發版](https://github.com/Hoixg/rikkaplus/releases/tag/1.0-nightly)
 
-## 維護方向
+通用 APK 支援 ARM64 和 x86_64，需使用 Android 8.0 或更新版本。安裝後，在「設定 → 提供商」新增 AI 提供商，再選擇聊天模型。
 
-- 持續跟進上游開發，依本分支定位選擇和整合變更。
-- 優先重用現有架構、元件與工具，控制重複實作和維護成本。
-- 圍繞本分支設計客製化功能及其資料結構，獨立維護套件名稱、簽章與發佈流程。
+## 主要功能
 
-## 分支關係
+- **多模型聊天**。可設定 OpenAI、Anthropic、Google 及相容的提供商，依用途配置助理，傳送圖片和文件，支援語音輸入、訊息分支、待傳佇列及上下文壓縮。
+- **工作區與終端機**。支援本機 Linux 工作區與遠端 SSH 工作區。本機工作區預設共用已安裝的工具，建立時也可選擇獨立環境。助理可使用 Termux 和 Shizuku。[工作區共用環境](docs/shared-workspace-environment.md)
+- **瀏覽器與手機操作**。可手動使用內建瀏覽器，也可交由助理讀取和操作網頁。GitHub 版在 Android 11 及以上支援透過無障礙服務操作手機。[內建瀏覽器](docs/browser.md) · [手機操作](docs/phone-control.md)
+- **排程任務**。在指定時間建立或繼續聊天，同一項任務可在指定日期、每天或每週設定多個執行時間。[排程任務](docs/scheduled-tasks.md)
+- **媒體創作**。透過相容的提供商產生圖片或影片，也能在聊天中核准並開始創作。[聊天媒體創作](docs/chat-media-creation.md)
+- **MCP 與資料備份**。可為助理連接 MCP 工具，並透過本機匯出、WebDAV 或 S3 備份聊天記錄、附件與工作區檔案。[MCP 管理](docs/mcp-management.md)
 
-| 分支 | 定位 |
-| --- | --- |
-| [`1.0`](https://github.com/Hoixg/rikkaplus/tree/1.0) | 目前主要開發與維護分支，功能開發、上游整合和版本發佈在此進行。 |
-| [`custom`](https://github.com/Hoixg/rikkaplus/tree/custom) | 歷史客製版存檔，保留於 GitHub，停止維護。 |
+## 分支與意見回饋
 
-`1.0` 是分支名稱，應用程式版本以發佈紀錄標示為準。
+`1.0` 是目前的開發與發布分支。回報問題時請附上應用程式版本與重現步驟。[問題回報](https://github.com/Hoixg/rikkaplus/issues) · [開發指引](AGENTS.md)
 
-## 取得與回報
+`custom` 已停止維護，3.0.0 安裝套件仍可下載。目前版本使用獨立套件名稱 `io.github.hoixg.rikkaplus`。[歷史分支](https://github.com/Hoixg/rikkaplus/tree/custom)
 
-[發佈版本](https://github.com/Hoixg/rikkaplus/releases) · [每日建構](https://github.com/Hoixg/rikkaplus/releases/tag/1.0-nightly) · [問題回報](https://github.com/Hoixg/rikkaplus/issues)
-
-安裝套件建構約定：Debug 在本機建構，Release 透過 GitHub Actions 雲端建構；一般建構不自動發佈版本。
-
-## 致謝與授權條款
-
-專案基於 [re-ovo](https://github.com/re-ovo) 與貢獻者開發的 [RikkaHub](https://github.com/rikkahub/rikkahub)。元件來源說明見 [Shizuku 文件](docs/shizuku.md)與[終端模組說明](terminal/README.md)。
-
-內建瀏覽器改編 Kelivo 的 DOM 自動化腳本，並參考 Operit 的原生 WebView 架構，詳見[瀏覽器功能與來源說明](docs/browser.md)。
-
-專案採用 [GNU Affero General Public License v3.0](LICENSE)，保留上游著作權聲明。
+RikkaPlus 基於 re-ovo 與貢獻者開發的 RikkaHub。瀏覽器改編了 Kelivo 的 DOM 自動化指令碼，並參考 Operit 的 WebView 架構。終端機與 Shizuku 的元件來源見各自說明。[RikkaHub](https://github.com/rikkahub/rikkahub) · [瀏覽器](docs/browser.md) · [終端機](terminal/README.md) · [Shizuku](docs/shizuku.md) · [GNU AGPL v3 授權條款](LICENSE)
