@@ -23,16 +23,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val RIKKAPLUS_PACKAGE = "io.github.hoixg.rikkaplus"
+
 class PhoneUseToolTest {
     private val manager = PhoneUseManager()
     private val controller = FakeController(manager)
-    private var selfInForeground = false
     private var floatingWindowOn = true
     private var checkedInSystem = false
     private var recovery = PhoneUseRecoveryResult.Disabled
     private var recoveryCalls = 0
     private val tool: Tool = buildPhoneUseTool(
-        ownPackageName = "me.rerere.rikkahub",
         manager = manager,
         saveScreenshot = { "file:///screenshot.jpg" },
         isFloatingWindowOn = { floatingWindowOn },
@@ -41,7 +41,6 @@ class PhoneUseToolTest {
             recoveryCalls++
             recovery
         },
-        isSelfInForeground = { selfInForeground },
     )
 
     private suspend fun call(build: JsonObjectBuilder.() -> Unit): String =
@@ -189,29 +188,34 @@ class PhoneUseToolTest {
     }
 
     @Test
-    fun `refuses to operate while this app is in the foreground except leaving it`() = runTest {
+    fun `can open read and operate RikkaPlus itself`() = runTest {
         manager.attach(controller)
-        selfInForeground = true
-        val error = runCatching {
-            call {
-                put("action", "tap")
-                put("x", 1)
-                put("y", 1)
-            }
-        }.exceptionOrNull()
-        assertTrue(error!!.message!!.contains("foreground"))
-        assertTrue(controller.gestures.isEmpty())
-
-        call {
-            put("action", "press")
-            put("key", "home")
-        }
-        assertEquals(listOf(PhoneKey.HOME), controller.keys)
+        controller.visible = listOf(RIKKAPLUS_PACKAGE)
+        assertTrue(call { put("action", "list_apps") }.contains("RikkaPlus ($RIKKAPLUS_PACKAGE)"))
         call {
             put("action", "open_app")
-            put("app", "demo")
+            put("app", RIKKAPLUS_PACKAGE)
         }
-        assertEquals(listOf("com.demo"), controller.opened)
+        assertEquals(listOf(RIKKAPLUS_PACKAGE), controller.opened)
+        assertTrue(call { put("action", "observe") }.contains("App: RikkaPlus ($RIKKAPLUS_PACKAGE)"))
+        val screenshot = tool.execute(buildJsonObject { put("action", "screenshot") })
+        assertEquals("file:///screenshot.jpg", screenshot.filterIsInstance<UIMessagePart.Image>().single().url)
+        call {
+            put("action", "tap")
+            put("element", 0)
+        }
+        assertEquals(1, controller.gestures.size)
+        call {
+            put("action", "type")
+            put("element", 1)
+            put("text", "test")
+        }
+        assertEquals(listOf(1 to "test"), controller.texts)
+        call {
+            put("action", "press")
+            put("key", "back")
+        }
+        assertEquals(listOf(PhoneKey.BACK), controller.keys)
     }
 
     @Test
@@ -346,7 +350,7 @@ class PhoneUseToolTest {
         override suspend fun captureScreen() = PhoneScreen(
             packageName = visible.first(),
             packages = visible.toSet(),
-            appLabel = "Demo",
+            appLabel = if (visible.first() == RIKKAPLUS_PACKAGE) "RikkaPlus" else "Demo",
             width = 1080,
             height = 2400,
             keyboardVisible = false,
@@ -379,6 +383,7 @@ class PhoneUseToolTest {
 
         override fun listApps() = listOf(
             PhoneApp("com.demo", "Demo App"),
+            PhoneApp(RIKKAPLUS_PACKAGE, "RikkaPlus"),
             PhoneApp("com.eg.android.AlipayGphone", "Alipay"),
             PhoneApp("com.tencent.mm", "WeChat"),
             PhoneApp("com.unionpay", "UnionPay"),

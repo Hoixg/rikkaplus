@@ -42,7 +42,6 @@ class LocalTools(
 
     val phoneUseTool by lazy {
         buildPhoneUseTool(
-            ownPackageName = context.packageName,
             manager = phoneUseManager,
             isFloatingWindowOn = { isFloatingChatWindowOn(context, settingsStore.settingsFlow.value) },
             isCheckedInSystem = { isPhoneUseCheckedInSystem(context) },

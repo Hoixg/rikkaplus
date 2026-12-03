@@ -1,14 +1,10 @@
 package me.rerere.rikkahub.data.ai.tools.local
 
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -78,38 +74,33 @@ fun phoneUseActionOf(input: String): String? = runCatching {
 }.getOrNull()
 
 /**
- * [saveScreenshot] 把 JPEG 存成聊天文件并返回地址；[isSelfInForeground] 判断本应用是否在前台，单测里替换。
+ * [saveScreenshot] 把 JPEG 存成聊天文件并返回地址。
  * [isCheckedInSystem] 是系统无障碍设置里有没有勾选，用来区分「没开」和「开了但被系统停掉」。
  */
 internal fun buildPhoneUseTool(
-    ownPackageName: String,
     manager: PhoneUseManager,
     saveScreenshot: (ByteArray) -> String,
     isFloatingWindowOn: () -> Boolean,
     isCheckedInSystem: () -> Boolean,
     recoverService: suspend () -> PhoneUseRecoveryResult = { PhoneUseRecoveryResult.Disabled },
-    isSelfInForeground: suspend () -> Boolean = ::isAppInForeground,
 ): Tool {
     val session = PhoneUseSession(
-        ownPackageName,
         manager,
         saveScreenshot,
         isFloatingWindowOn,
         isCheckedInSystem,
         recoverService,
-        isSelfInForeground,
     )
     return Tool(
         name = PHONE_USE_TOOL_NAME,
         description = """
             Operate the user's Android phone: read the screen, tap, swipe, type and open apps.
-            Workflow: open_app (or press home) first, then observe to get the on-screen elements, then act.
+            Workflow: observe the current screen, then act. Use open_app if you need to switch apps.
             Every action that changes the screen returns the new element list, so you rarely need to call observe again.
             Prefer targeting elements by their index from the latest element list; indexes are only valid for that list.
             Coordinates are on a $GRID x $GRID grid: (0,0) is the top-left of the screen and ($GRID,$GRID) the bottom-right,
             in both the element list and screenshots.
             Use screenshot only when the element list is not enough (images, canvas, games, custom views).
-            This app itself cannot be operated; leave it with open_app or press home before acting.
             Payment and banking apps other than Alipay and WeChat are blocked: you cannot open, read or operate them. If a task ends up in one,
             press back or home and tell the user to finish that step themselves.
             Stop and ask the user before irreversible steps such as paying, sending messages or deleting data,
@@ -167,18 +158,12 @@ internal fun buildPhoneUseTool(
     )
 }
 
-private suspend fun isAppInForeground(): Boolean = withContext(Dispatchers.Main) {
-    ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-}
-
 private class PhoneUseSession(
-    private val ownPackageName: String,
     private val manager: PhoneUseManager,
     private val saveScreenshot: (ByteArray) -> String,
     private val isFloatingWindowOn: () -> Boolean,
     private val isCheckedInSystem: () -> Boolean,
     private val recoverService: suspend () -> PhoneUseRecoveryResult,
-    private val isSelfInForeground: suspend () -> Boolean,
 ) {
     // 模型可能一次发出多个调用，手势和元素编号都依赖顺序
     private val mutex = Mutex()
@@ -233,7 +218,6 @@ private class PhoneUseSession(
 
             "open_app" -> {
                 val app = resolveApp(controller, params.string("app") ?: error("app is required"))
-                check(app.packageName != ownPackageName) { "This app itself cannot be operated." }
                 check(app.packageName !in PHONE_USE_BLOCKED_APPS) {
                     "${app.label} is blocked for safety. Tell the user to do this step themselves."
                 }
@@ -250,12 +234,9 @@ private class PhoneUseSession(
             "press" -> {
                 val key = params.string("key")?.let { name -> PhoneKey.entries.find { it.name.equals(name, true) } }
                     ?: error("key must be one of ${PhoneKey.entries.joinToString { it.name.lowercase() }}")
-                when (key) {
-                    // 回到桌面是离开本应用和被禁应用的办法
-                    PhoneKey.HOME -> {}
-                    // 返回也能离开被禁的应用，但本应用在前台时会落在本应用上
-                    PhoneKey.BACK -> ensureNotSelf()
-                    else -> ensureOperable(controller)
+                // 返回和主页可用来离开被禁应用。
+                if (key != PhoneKey.HOME && key != PhoneKey.BACK) {
+                    ensureOperable(controller)
                 }
                 act(controller, "press ${key.name.lowercase()}") { controller.pressKey(key) }
             }
@@ -358,17 +339,9 @@ private class PhoneUseSession(
     private suspend fun capture(controller: PhoneController): PhoneScreen =
         controller.captureScreen().also { lastScreen = it }
 
-    // 本应用在前台时不操作：模型不能替用户点自己的工具审批，也不该改动应用设置
-    private suspend fun ensureNotSelf() {
-        check(!isSelfInForeground()) {
-            "This app is in the foreground and cannot be operated. Use open_app or press home first."
-        }
-    }
-
     // 每次操作前都看一眼屏幕上有谁：被禁的应用可能是从别的应用跳转进来的（比如购物应用拉起支付）。
     // 要看所有可见窗口：分屏或下拉通知栏时最上层是别的应用，被禁应用的界面照样会被读到、点到、截进图里
-    private suspend fun ensureOperable(controller: PhoneController) {
-        ensureNotSelf()
+    private fun ensureOperable(controller: PhoneController) {
         controller.visiblePackages().blocked()?.let { error(blockedMessage(it)) }
     }
 

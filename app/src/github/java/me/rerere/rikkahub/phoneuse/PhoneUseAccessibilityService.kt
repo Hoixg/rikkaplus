@@ -141,7 +141,7 @@ class PhoneUseAccessibilityService : AccessibilityService(), PhoneController {
 
     /**
      * 要读取的窗口根节点，最上层的在前。只看应用窗口和拿着焦点的系统窗口（比如下拉的通知栏），
-     * 状态栏、导航栏、输入法的按键不列出来；本应用自己的窗口（悬浮窗）也跳过。
+     * RikkaPlus 的应用窗口照常读取。后台控制悬浮窗、状态栏、导航栏和输入法按键不列出来。
      */
     private fun targetRoots(): List<AccessibilityNodeInfo> {
         val roots = windows
@@ -149,10 +149,20 @@ class PhoneUseAccessibilityService : AccessibilityService(), PhoneController {
                 it.type == AccessibilityWindowInfo.TYPE_APPLICATION ||
                     (it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.isFocused)
             }
-            .mapNotNull { it.root }
+            .mapNotNull { window ->
+                window.root?.takeUnless { isOwnOverlay(it, window.type) }
+            }
         // 个别系统拿不到窗口列表，退回当前活动窗口
-        return roots.ifEmpty { listOfNotNull(rootInActiveWindow) }.filter { it.packageName != packageName }
+        return roots.ifEmpty {
+            listOfNotNull(rootInActiveWindow?.takeUnless { root ->
+                val type = root.window?.type ?: AccessibilityWindowInfo.TYPE_APPLICATION
+                isOwnOverlay(root, type)
+            })
+        }
     }
+
+    private fun isOwnOverlay(root: AccessibilityNodeInfo, windowType: Int): Boolean =
+        root.packageName == packageName && windowType != AccessibilityWindowInfo.TYPE_APPLICATION
 
     private fun AccessibilityNodeInfo.ownLabel(): String =
         text?.toString()?.takeIf { it.isNotBlank() }
@@ -339,7 +349,6 @@ class PhoneUseAccessibilityService : AccessibilityService(), PhoneController {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packageManager.queryIntentActivities(launcher, 0)
             .map { PhoneApp(it.activityInfo.packageName, it.loadLabel(packageManager).toString()) }
-            .filter { it.packageName != packageName }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
     }
