@@ -26,7 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
@@ -34,9 +36,11 @@ import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Settings03
+import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.automation.AutomationRepository
 import me.rerere.rikkahub.data.automation.AutomationTask
+import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.service.ChatService
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -49,6 +53,7 @@ import org.koin.compose.koinInject
 @Composable
 fun AutomationPage() {
     val repository = koinInject<AutomationRepository>()
+    val settingsStore = koinInject<SettingsStore>()
     val chat = koinInject<ChatService>()
     val tasks by repository.tasks.collectAsStateWithLifecycle(emptyList())
     val runs by repository.activeRuns.collectAsStateWithLifecycle(emptyList())
@@ -59,6 +64,7 @@ fun AutomationPage() {
     var deleting by remember { mutableStateOf<AutomationTask?>(null) }
     var history by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     fun action(id: String, block: suspend () -> Unit) {
         if (id in busy) return
         busy += id
@@ -71,7 +77,11 @@ fun AutomationPage() {
     }
     Scaffold(
         topBar = { TopAppBar(title = { Text("定时任务") }, navigationIcon = { BackButton() },
-            actions = { AutomationBackgroundButton() }, colors = CustomColors.topBarColors) },
+            actions = {
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(HugeIcons.Settings03, stringResource(R.string.automation_settings_title))
+                }
+            }, colors = CustomColors.topBarColors) },
         floatingActionButton = { ExtendedFloatingActionButton(onClick = { nav.navigate(Screen.AutomationEditor()) },
             icon = { Icon(HugeIcons.Add01, null) }, text = { Text("新建任务") }) },
         containerColor = CustomColors.topBarColors.containerColor,
@@ -109,6 +119,25 @@ fun AutomationPage() {
         confirmButton = { TextButton(onClick = { deleting = null; action(task.id) { repository.delete(task.id, task.revision) } }) { Text("删除") } },
         dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }) }
     history?.let { id -> AutomationHistorySheet(id, repository) { history = null } }
+    if (showSettings) {
+        AutomationSettingsSheet(
+            settings = settings,
+            onApprovalChange = { operation, required ->
+                scope.launch {
+                    settingsStore.update { latest ->
+                        val exemptions = latest.automationApprovalExemptions
+                        val updated = if (required) exemptions - operation.action else exemptions + operation.action
+                        latest.copy(automationApprovalExemptions = updated)
+                    }
+                }
+            },
+            onBackgroundSettings = {
+                showSettings = false
+                nav.navigate(Screen.SettingBackground)
+            },
+            onDismiss = { showSettings = false },
+        )
+    }
     AutomationError(error) { error = null }
 }
 

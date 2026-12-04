@@ -10,7 +10,11 @@ import java.time.ZoneId
 import kotlin.uuid.Uuid
 
 @Serializable
-enum class TaskMode { NEW_CHAT, FOLLOW_UP, REGENERATE }
+enum class TaskMode(val label: String) {
+    NEW_CHAT("新建聊天"),
+    FOLLOW_UP("继续聊天"),
+    REGENERATE("重新生成"),
+}
 
 @Serializable
 enum class ScheduleKind { ONCE, DAILY, WEEKLY, INTERVAL }

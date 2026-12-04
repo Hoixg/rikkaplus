@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -150,6 +151,7 @@ class SettingsStore internal constructor(
         val MCP_MANAGEMENT_APPROVAL = stringPreferencesKey("mcp_management_approval")
         val TERMUX_CONFIG = stringPreferencesKey("termux_config")
         val SHIZUKU_APPROVAL_REQUIRED = booleanPreferencesKey("shizuku_approval_required")
+        val AUTOMATION_APPROVAL_EXEMPTIONS = stringSetPreferencesKey("automation_approval_exemptions")
 
         // WebDAV
         val WEBDAV_CONFIG = stringPreferencesKey("webdav_config")

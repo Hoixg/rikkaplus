@@ -9,6 +9,7 @@ import kotlinx.serialization.json.longOrNull
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
+import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.utils.JsonInstant
 
 internal data class AutomationTaskPreview(
@@ -28,13 +29,21 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
     val action = args.getStringContent("action").orEmpty()
     val error = result.getStringContent("error")
     private val draft = context.tool.output.firstNotNullOfOrNull { it.metadata?.get("automation_draft") as? JsonObject }
+    val isDraft = action == "set_enabled" || result.bool("draft") == true ||
+        (draft != null && action in setOf("create", "update"))
+    private val needsChangePreview = action == "update" && context.tool.isPending
+    val changes = (args?.get("task_changes") as? JsonArray)?.takeIf { needsChangePreview }?.let {
+        runCatching { JsonInstant.decodeFromJsonElement<List<AutomationTaskChange>>(it) }.getOrNull()
+    }
     val task = when (action) {
-        "create", "update", "set_enabled" -> preview(draft ?: result)
-        "save" -> preview(JsonObject(args.orEmpty() + result.orEmpty().filterKeys { it == "enabled" || it == "next_run_at" }))
+        "create", "update", "save" -> if (isDraft) preview(draft ?: result)
+        else preview(JsonObject(args.orEmpty() + result.orEmpty().filterKeys { it == "enabled" || it == "next_run_at" }))
+        "set_enabled" -> preview(draft ?: result)
         "get" -> preview(result)
         else -> preview(args?.get("task_preview") as? JsonObject, includeState = false)
     }
     val tasks = if (action == "list") (context.content as? JsonArray).orEmpty().mapNotNull { preview(it as? JsonObject) } else emptyList()
+    val compactOperation = task != null && !isDraft && action in setOf("create", "update", "delete")
     val runs = if (action == "history") (context.content as? JsonArray).orEmpty().mapNotNull { element ->
         val run = element as? JsonObject ?: return@mapNotNull null
         AutomationRunPreview(
@@ -50,8 +59,8 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         title to items
     }
     val title = when (action) {
-        "create" -> "新建任务草稿"
-        "update" -> if (args?.containsKey("old_text") == true) "修改提示词草稿" else "编辑任务草稿"
+        "create" -> if (isDraft) "新建任务草稿" else "新增定时任务"
+        "update" -> if (isDraft) "编辑任务草稿" else "修改定时任务"
         "save" -> "保存定时任务"
         "delete" -> "删除定时任务"
         "set_enabled" -> "修改启停草稿"
@@ -74,7 +83,9 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         error != null -> "操作失败"
         context.tool.isPending -> "等待审批"
         !context.tool.isExecuted -> if (context.loading) "正在处理…" else "尚未执行"
-        action in setOf("create", "update", "set_enabled") || result.bool("draft") == true -> "草稿待保存，尚未生效"
+        isDraft -> "草稿待保存，尚未生效"
+        action == "create" -> "已新增"
+        action == "update" -> "已修改"
         action == "save" -> "已保存"
         action == "delete" -> "已删除任务"
         action == "run" -> "已提交执行请求"
@@ -85,7 +96,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         else -> null
     }
     val showSummary = context.tool.approvalState !is ToolApprovalState.Denied &&
-        (error != null || task != null && action !in setOf("create", "update", "set_enabled") ||
+        (error != null || task != null && (!isDraft || action == "get") ||
             context.tool.isExecuted && action in setOf("list", "history"))
 
     private fun preview(source: JsonObject?, includeState: Boolean = true): AutomationTaskPreview? {

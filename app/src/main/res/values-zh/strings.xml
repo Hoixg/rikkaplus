@@ -1942,4 +1942,13 @@
   <string name="setting_display_page_chat_scroll_mode_desc">将你的消息固定在顶部，或跟随回复一起滚动</string>
   <string name="setting_display_page_chat_scroll_mode_pin">置顶我的消息</string>
   <string name="setting_display_page_chat_scroll_mode_follow">跟随回复</string>
+  <string name="automation_settings_title">定时任务设置</string>
+  <string name="automation_ai_approval_title">AI 操作审批</string>
+  <string name="automation_ai_approval_create">新增定时任务</string>
+  <string name="automation_ai_approval_update">修改定时任务</string>
+  <string name="automation_ai_approval_run">立即执行定时任务</string>
+  <string name="automation_ai_approval_delete">删除定时任务</string>
+  <string name="automation_background_settings">后台运行与权限</string>
+  <string name="automation_no_changes">配置没有变化</string>
+  <string name="automation_ai_approval_desc">关闭某项审批后，AI 可直接执行该操作。</string>
 </resources>

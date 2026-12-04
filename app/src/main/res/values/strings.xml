@@ -1942,4 +1942,13 @@
   <string name="setting_display_page_chat_scroll_mode_desc">Keep your message at the top, or scroll along with the reply</string>
   <string name="setting_display_page_chat_scroll_mode_pin">Pin my message</string>
   <string name="setting_display_page_chat_scroll_mode_follow">Follow reply</string>
+  <string name="automation_settings_title">Scheduled task settings</string>
+  <string name="automation_ai_approval_title">AI operation approvals</string>
+  <string name="automation_ai_approval_create">Create scheduled tasks</string>
+  <string name="automation_ai_approval_update">Edit scheduled tasks</string>
+  <string name="automation_ai_approval_run">Run scheduled tasks now</string>
+  <string name="automation_ai_approval_delete">Delete scheduled tasks</string>
+  <string name="automation_background_settings">Background operation and permissions</string>
+  <string name="automation_no_changes">No configuration changes</string>
+  <string name="automation_ai_approval_desc">Turn off approval for an operation to let AI perform it directly.</string>
 </resources>

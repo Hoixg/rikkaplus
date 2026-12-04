@@ -8,6 +8,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskSchedule
@@ -49,7 +50,7 @@ class AutomationToolPresentationTest {
         )
         // Chat persistence must retain the exact same preview, including draft metadata.
         val restored = JsonInstant.decodeFromString<UIMessagePart.Tool>(JsonInstant.encodeToString(tool))
-        return ToolUIContext(restored, args, result, loading = false)
+        return ToolUIContext(restored, JsonInstant.parseToJsonElement(restored.input), result, loading = false)
     }
 
     private fun definitionFields(enabled: Boolean? = null) = buildJsonObject {
@@ -79,6 +80,25 @@ class AutomationToolPresentationTest {
         assertEquals(false, data.task?.enabled)
         assertTrue(data.task!!.schedule.contains("10:00、18:00"))
         assertTrue(data.task!!.definition!!.resetContextBeforeRun)
+    }
+
+    @Test fun `update diff is only shown while waiting for approval`() {
+        val changes = listOf(AutomationTaskChange("执行提示词", 1, 1, "--- a/task\n+++ b/task\n-原文\n+新文"))
+        val args = JsonObject(definitionFields() + ("task_changes" to JsonInstant.encodeToJsonElement(changes)))
+        val pending = AutomationToolPresentation(context("update", approval = ToolApprovalState.Pending, fields = args))
+        val applied = AutomationToolPresentation(context("update", buildJsonObject { put("enabled", true) }, fields = args))
+        val approved = AutomationToolPresentation(context("update", buildJsonObject { put("enabled", true) },
+            approval = ToolApprovalState.Approved, fields = args))
+        val denied = AutomationToolPresentation(context("update", approval = ToolApprovalState.Denied(""),
+            fields = args))
+        assertEquals("修改定时任务", pending.title)
+        assertEquals("等待审批", pending.status)
+        assertEquals("已修改", applied.status)
+        assertEquals(changes, pending.changes)
+        assertNull(applied.changes)
+        assertNull(approved.changes)
+        assertNull(denied.changes)
+        assertTrue(applied.compactOperation)
     }
 
     @Test fun `successful save keeps the approved definition and uses the actual resulting enabled state`() {

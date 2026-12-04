@@ -1,15 +1,11 @@
 package me.rerere.rikkahub.data.ai.tools
 
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import me.rerere.ai.core.MessageRole
-import me.rerere.ai.ui.UIMessage
-import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.AutomationTask
 import me.rerere.rikkahub.data.automation.ScheduleKind
@@ -18,7 +14,6 @@ import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskSchedule
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,20 +44,16 @@ class AutomationToolEditingTest {
     private val taskId = "44444444-4444-4444-8444-444444444444"
     private val task get() = AutomationTask(taskId, assistantId, definition, true, "revision", 1000L, 0, 0)
 
-    private fun stage(changes: String, previous: JsonObject? = null, current: AutomationTask? = task): JsonObject =
-        editAutomationDraft(buildJsonObject {
-            put("action", "update")
+    private fun prepare(action: String, changes: String = "{}", current: AutomationTask? = task): JsonObject =
+        prepareAutomationMutation(buildJsonObject {
+            put("action", action)
             put("id", taskId)
             put("revision", current?.revision)
             JsonInstant.parseToJsonElement(changes).jsonObject.forEach { (key, value) -> put(key, value) }
-        }, current, previous, assistantId)
+        }, current, assistantId)
 
-    private fun draftMessage(draft: JsonObject) = UIMessage(
-        role = MessageRole.ASSISTANT,
-        parts = listOf(UIMessagePart.Tool("edit", "scheduled_task", "{}", output = listOf(
-            UIMessagePart.Text("draft", metadata = buildJsonObject { put("automation_draft", draft) })
-        ))),
-    )
+    private fun changes(args: JsonObject): List<AutomationTaskChange> =
+        JsonInstant.decodeFromJsonElement(args.getValue("task_changes"))
 
     @Test fun `renaming or replacing a prompt preserves every omitted field`() {
         assertEquals(definition.copy(name = "日报"), edit("""{"definition":{"name":"日报"}}"""))
@@ -162,98 +153,59 @@ class AutomationToolEditingTest {
         assertEquals("检查内存。\n检查磁盘。\n中文汇报。", updated.definition.prompt)
     }
 
-    @Test fun `multiple draft edits accumulate into one final save without changing the original task`() {
-        val renamed = stage("""{"definition":{"name":"日报"}}""")
-        val prompt = stage("""{"old_text":"检查 CPU。","new_text":"检查内存。"}""", renamed)
-        val timing = stage("""{"definition":{"schedule":{"timesMinutes":[660,1080]}}}""", prompt)
-        val paused = stage("""{"action":"set_enabled","enabled":false}""", timing)
-        val prepared = prepareAutomationSave(listOf(draftMessage(paused)), taskId, assistantId)
+    @Test fun `one update prepares all field and prompt changes against the same revision`() {
+        val before = task.copy(definition = definition.copy(prompt = "1\n2\n3"))
+        val prepared = prepare("update", """
+            {
+                "enabled":false,
+                "definition":{"name":"日报","schedule":{"timesMinutes":[660,1080]}},
+                "prompt_edits":[{"old_text":"2","new_text":"3"},{"old_text":"3\n3","new_text":"3\n4"}]
+            }
+        """.trimIndent(), before)
         val final = JsonInstant.decodeFromJsonElement<TaskDefinition>(prepared.getValue("definition"))
-        assertEquals(definition.copy(
+        assertEquals(before.definition.copy(
             name = "日报",
-            prompt = "检查内存。\n检查磁盘。\n中文汇报。",
-            schedule = definition.schedule.copy(timesMinutes = listOf(660, 1080))
+            prompt = "1\n3\n4",
+            schedule = before.definition.schedule.copy(timesMinutes = listOf(660, 1080)),
         ), final)
-        assertEquals("save", prepared.getValue("action").jsonPrimitive.content)
+        assertEquals("update", prepared.getValue("action").jsonPrimitive.content)
+        assertEquals(before.revision, prepared.getValue("revision").jsonPrimitive.content)
         assertEquals("false", prepared.getValue("enabled").jsonPrimitive.content)
-        assertEquals(setOf("action", "id", "revision", "definition", "enabled"), prepared.keys)
-        assertEquals(definition, task.definition)
-        assertTrue(task.enabled)
+        assertEquals(listOf("任务名称", "时间安排", "任务启停", "执行提示词"), changes(prepared).map { it.field })
+        assertTrue("prompt_edits" !in prepared)
+        assertEquals("1\n2\n3", before.definition.prompt)
+        assertTrue(before.enabled)
     }
 
-    @Test fun `drafts survive normal chat serialization and lookup selects the latest matching task`() {
-        val first = stage("""{"definition":{"name":"第一版"}}""")
-        val last = stage("""{"definition":{"name":"第二版"}}""", first)
-        val messages = listOf(draftMessage(first), draftMessage(last))
-        val restored = JsonInstant.decodeFromString<List<UIMessage>>(JsonInstant.encodeToString(messages))
-        assertEquals(last, findAutomationDraft(restored, taskId, assistantId))
-        assertNull(findAutomationDraft(restored, taskId, "other-assistant"))
-        assertNull(findAutomationDraft(restored, "other-task", assistantId))
-        assertEquals(last["definition"], prepareAutomationSave(restored, taskId, assistantId)["definition"])
+    @Test fun `adding and deleting a task leave the diff to task updates`() {
+        val created = prepare("create", """{"definition":{"name":"日报","prompt":"报告","schedule":{}}}""", current = null)
+        val deleted = prepare("delete")
+        assertEquals("true", created.getValue("enabled").jsonPrimitive.content)
+        assertTrue("task_changes" !in created)
+        assertTrue("task_changes" !in deleted)
+        assertEquals("检查服务器", deleted.getValue("task_preview").jsonObject.getValue("name").jsonPrimitive.content)
     }
 
-    @Test fun `approval arguments stay fixed if another draft edit is made later`() {
-        val first = stage("""{"definition":{"name":"最终预览"}}""")
-        val prepared = prepareAutomationSave(listOf(draftMessage(first)), taskId, assistantId)
-        val later = stage("""{"definition":{"name":"后续修改"}}""", first)
-        assertEquals("最终预览", prepared.getValue("definition").jsonObject.getValue("name").jsonPrimitive.content)
-        assertEquals("后续修改", later.getValue("definition").jsonObject.getValue("name").jsonPrimitive.content)
+    @Test fun `a stale or foreign task cannot produce an approval snapshot`() {
+        assertTrue(runCatching { prepare("update", """{"revision":"stale"}""") }.isFailure)
+        assertTrue(runCatching { prepare("delete", current = task.copy(assistantId = "other")) }.isFailure)
+        assertTrue(runCatching { prepare("update", current = null) }.isFailure)
     }
 
-    @Test fun `successful save consumes a draft and a later edit starts a new draft`() {
-        val edited = stage("""{"definition":{"name":"新名称"}}""")
-        val saved = buildJsonObject {
-            put("id", taskId)
-            put("assistant_id", assistantId)
-            put("saved", true)
-        }
-        val messages = listOf(draftMessage(edited), draftMessage(saved))
-        assertNull(findAutomationDraft(messages, taskId, assistantId))
-        assertTrue(runCatching { prepareAutomationSave(messages, taskId, assistantId) }.isFailure)
-        assertEquals(edited, findAutomationDraft(messages + draftMessage(edited), taskId, assistantId))
+    @Test fun `repreparing a frozen automatic update preserves omitted enabled state and its changes`() {
+        val original = prepare("update", """{"definition":{"name":"更新任务"}}""")
+        assertEquals(original, prepareAutomationMutation(original, task, assistantId))
+        assertEquals(original, JsonInstant.decodeFromString<JsonObject>(JsonInstant.encodeToString(original)))
     }
 
-    @Test fun `creation and subsequent edits remain a new task draft until final save`() {
-        val created =
-            stage("""{"action":"create","definition":{"name":"日报","prompt":"报告","schedule":{}}}""", current = null)
-        val edited = stage("""{"old_text":"报告","new_text":"中文报告"}""", created, current = null)
-        val prepared = prepareAutomationSave(listOf(draftMessage(edited)), taskId, assistantId)
-        assertEquals(JsonNull, prepared["revision"])
-        assertEquals("true", prepared.getValue("enabled").jsonPrimitive.content)
-        assertEquals("中文报告", prepared.getValue("definition").jsonObject.getValue("prompt").jsonPrimitive.content)
-    }
-
-    @Test fun `stale drafts cannot overwrite a changed or deleted task`() {
-        val edited = stage("""{"definition":{"name":"草稿"}}""")
-        val changed = task.copy(revision = "changed", definition = definition.copy(name = "外部修改"))
-        assertTrue(runCatching {
-            editAutomationDraft(buildJsonObject {
-                put("action", "update")
-                put("id", taskId)
-                put("revision", "revision")
-            }, changed, edited, assistantId)
-        }.isFailure)
-        val fresh = stage("""{"definition":{"notify":true}}""", edited, changed)
-        assertEquals("外部修改", fresh.getValue("definition").jsonObject.getValue("name").jsonPrimitive.content)
-        assertTrue(runCatching { stage("{}", edited, current = null) }.isFailure)
-    }
-
-    @Test fun `save waits for pending draft edits instead of approving an incomplete snapshot`() {
-        val edited = stage("""{"definition":{"name":"草稿"}}""")
-        val pending = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(
-            UIMessagePart.Tool("pending", "scheduled_task", """{"action":"update","id":"$taskId"}""")
-        ))
-        assertTrue(
-            runCatching { prepareAutomationSave(listOf(draftMessage(edited), pending), taskId, assistantId) }.isFailure
-        )
-    }
-
-    @Test fun `consecutive passage edits can turn one two three into one three four before saving`() {
-        val current = task.copy(definition = definition.copy(prompt = "1\n2\n3"))
-        val first = stage("""{"old_text":"2","new_text":"3"}""", current = current)
-        val second = stage("""{"old_text":"3\n3","new_text":"3\n4"}""", first, current)
-        val prepared = prepareAutomationSave(listOf(draftMessage(first), draftMessage(second)), taskId, assistantId)
-        assertEquals("1\n3\n4", prepared.getValue("definition").jsonObject.getValue("prompt").jsonPrimitive.content)
-        assertEquals("1\n2\n3", current.definition.prompt)
+    @Test fun `the prompt preview contains a limited set of changed lines and full counts`() {
+        val old = (1..8).joinToString("\n") { "原行$it" }
+        val new = (1..8).joinToString("\n") { "新行$it" }
+        val before = task.copy(definition = definition.copy(prompt = "不变\n$old"))
+        val change = automationTaskChanges(before, before.definition.copy(prompt = "不变\n$new")).single()
+        assertEquals("执行提示词", change.field)
+        assertEquals(8, change.additions)
+        assertEquals(8, change.deletions)
+        assertEquals(listOf("-原行1", "-原行2", "-原行3", "+新行1", "+新行2", "+新行3"), change.preview.lines().drop(2))
     }
 }

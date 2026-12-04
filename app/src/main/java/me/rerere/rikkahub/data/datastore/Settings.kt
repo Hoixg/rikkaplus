@@ -72,6 +72,7 @@ data class Settings(
     val mcpManagementApproval: McpManagementApproval = McpManagementApproval(),
     val termuxConfig: TermuxConfig = TermuxConfig(),
     val shizukuApprovalRequired: Boolean = true,
+    val automationApprovalExemptions: Set<String> = emptySet(),
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val s3Config: S3Config = S3Config(),
     // RemoteFileStore 上传临时素材用的桶，和备份的 s3Config 互不影响；items 字段在这里不使用

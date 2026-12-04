@@ -74,6 +74,7 @@ class SettingsFieldsTest {
         assertEquals(STORED_KEYS, stored.keys)
         assertEquals(false, stored["dynamic_color"])
         assertEquals(false, stored["shizuku_approval_required"])
+        assertEquals(setOf("create", "run"), stored["automation_approval_exemptions"])
         assertEquals(1.5f, stored["default_tts_playback_speed"])
         assertEquals(0.9f, stored["auto_compress_threshold"])
         assertEquals("title", stored["title_prompt"])
@@ -97,6 +98,7 @@ class SettingsFieldsTest {
         assertEquals(false, settings.allowAiManageMcp)
         assertEquals(McpManagementApproval(), settings.mcpManagementApproval)
         assertEquals(true, settings.shizukuApprovalRequired)
+        assertEquals(emptySet<String>(), settings.automationApprovalExemptions)
         assertEquals(null, settings.memoryModelId)
         assertEquals(true, settings.dynamicColor)
     }
@@ -175,6 +177,7 @@ private val SAMPLE = Settings(
     mcpManagementApproval = McpManagementApproval(skipApproval = true, exemptOperations = setOf("list", "create")),
     termuxConfig = TermuxConfig(approvalRequired = false, commandTimeoutMs = 120_000),
     shizukuApprovalRequired = false,
+    automationApprovalExemptions = setOf("create", "run"),
     webDavConfig = WebDavConfig(url = "https://dav.example.com"),
     s3Config = S3Config(bucket = "backup"),
     uploadS3Config = S3Config(bucket = "upload"),
@@ -228,6 +231,7 @@ private val STORED_KEYS = setOf(
     "mcp_management_approval",
     "termux_config",
     "shizuku_approval_required",
+    "automation_approval_exemptions",
     "webdav_config",
     "s3_config",
     "upload_s3_config",

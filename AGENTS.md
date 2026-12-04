@@ -138,20 +138,18 @@ and normal embedded documents; retain the workspace-only resource interception a
 The `1.0` scheduled-task feature is an independent implementation in `data/automation` and
 `ui/pages/extensions/automation`; read `docs/scheduled-tasks.md` before changing it. The `automation_task` and
 `automation_run` tables contain only this branch's data. Do not import historical custom task/job schemas,
-Worker shims, migration chains, timed approvals, or old-prompt comparison metadata. Reuse ChatService,
+Worker shims, migration chains, or timed approvals. Reuse ChatService,
 ConversationSession, existing model/assistant pickers, and the normal agent tool approvals. Scheduled executions
 must keep task management read-only, and model overrides must not change the assistant or conversation default.
 Compression shares the session job slot with generation; queued messages and scheduled executions must wait for it to finish.
 AI task updates accept only changed definition fields, including partial schedule fields, and retain omitted values.
-Prompt passage edits reuse the workspace `replaceText` implementation via `old_text/new_text/replace_all`;
-create/update/set_enabled accumulate a draft in normal chat tool-result metadata without approval or task writes.
-After all edits, save resolves the complete draft into fixed approval arguments and persists only after approval.
-Keep the existing task repository and revision checks; do not add draft databases or files.
-Scheduled-task chat cards render persisted operation arguments/results and draft metadata, never fetch mutable tasks
-from the UI. Keep intermediate draft edits compact, show final approval summaries, and put full prompts in the detail
-sheet's single scroll area. List/history results use readable summaries rather than raw JSON. Keep schedule editing,
-task cards and history sheets separate, reuse `ui/components/automation` presentation helpers, and preserve the existing
-final-save approval flow and multi-time scheduling semantics.
+Apply multiple prompt edits in order in one `update` with `prompt_edits`, reusing the workspace's `replaceText`.
+Create, update, delete and run each use one final operation. Read the latest per-action approval exemptions
+from Settings/DataStore. Freeze the prepared definition and changed fields before applying the normal approval policy,
+then recheck task ownership and revision at execution through the existing repository.
+Show changed fields and bounded red/green snippets directly in chat only while a task edit awaits approval. Use the shared chat
+approval buttons and show a compact result after execution. Reuse the workspace diff renderer and keep task detail,
+schedule editing and history presentation separate.
 
 ## Module Structure
 

@@ -15,8 +15,8 @@ fun generateUnifiedDiff(
     contextLines: Int = DEFAULT_CONTEXT_LINES,
 ): String? {
     if (oldText == newText) return null
-    val oldLines = oldText.lines()
-    val newLines = newText.lines()
+    val oldLines = if (oldText.isEmpty()) emptyList() else oldText.lines()
+    val newLines = if (newText.isEmpty()) emptyList() else newText.lines()
     val patch = DiffUtils.diff(oldLines, newLines)
     if (patch.deltas.isEmpty()) return null
     return UnifiedDiffUtils

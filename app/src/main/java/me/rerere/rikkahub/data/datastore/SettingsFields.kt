@@ -139,6 +139,7 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         json(MCP_MANAGEMENT_APPROVAL, Settings::mcpManagementApproval) { copy(mcpManagementApproval = it) },
         json(TERMUX_CONFIG, Settings::termuxConfig) { copy(termuxConfig = it) },
         plain(SHIZUKU_APPROVAL_REQUIRED, Settings::shizukuApprovalRequired) { copy(shizukuApprovalRequired = it) },
+        plain(AUTOMATION_APPROVAL_EXEMPTIONS, Settings::automationApprovalExemptions) { copy(automationApprovalExemptions = it) },
 
         // WebDAV
         json(WEBDAV_CONFIG, Settings::webDavConfig) { copy(webDavConfig = it) },

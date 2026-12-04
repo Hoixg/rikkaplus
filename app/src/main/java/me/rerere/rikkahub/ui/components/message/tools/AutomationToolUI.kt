@@ -3,20 +3,25 @@ package me.rerere.rikkahub.ui.components.message.tools
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Clock01
@@ -25,7 +30,10 @@ import me.rerere.hugeicons.stroke.FileEdit
 import me.rerere.hugeicons.stroke.Play
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Tick01
+import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_PROMPT_FIELD
+import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.ui.components.automation.AutomationDefinitionDetails
 import me.rerere.rikkahub.ui.components.automation.AutomationRunContent
 import me.rerere.rikkahub.ui.components.automation.formatTaskTime
@@ -33,12 +41,16 @@ import me.rerere.rikkahub.ui.components.automation.modeLabel
 import me.rerere.rikkahub.ui.components.automation.taskModelLabel
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.ui.richtext.DiffAddedColor
+import me.rerere.ui.richtext.DiffRemovedColor
+import me.rerere.ui.richtext.DiffView
 
 object AutomationToolUI : ToolUIRenderer {
     override val toolName = "scheduled_task"
     override fun icon(context: ToolUIContext) = when (context.arguments.getStringContent("action")) {
         "list", "get", "options" -> HugeIcons.Search01
         "history" -> HugeIcons.Clock01
+        "create" -> HugeIcons.Add01
         "update", "set_enabled" -> HugeIcons.FileEdit
         "save" -> HugeIcons.Tick01
         "delete" -> HugeIcons.Delete01
@@ -50,14 +62,26 @@ object AutomationToolUI : ToolUIRenderer {
     @Composable
     override fun title(context: ToolUIContext): String {
         val data = remember(context) { AutomationToolPresentation(context) }
-        return listOfNotNull(data.title, data.task?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        val title = if (data.compactOperation && context.tool.isExecuted && data.error == null) {
+            data.status ?: data.title
+        } else {
+            data.title
+        }
+        return listOfNotNull(title, data.task?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
     }
 
-    override fun hasSummary(context: ToolUIContext) = AutomationToolPresentation(context).showSummary
+    override fun hasSummary(context: ToolUIContext): Boolean {
+        val data = AutomationToolPresentation(context)
+        return data.showSummary && (!data.compactOperation || data.changes != null || data.error != null)
+    }
 
     @Composable
     override fun Summary(context: ToolUIContext) {
         val data = remember(context) { AutomationToolPresentation(context) }
+        if (data.changes != null && data.error == null) {
+            TaskChangeComparison(data.changes)
+            return
+        }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 data.status?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = if (data.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
@@ -70,8 +94,7 @@ object AutomationToolUI : ToolUIRenderer {
                     }
                     data.tasks.take(3).forEach { TaskPreview(it) }
                     data.runs.firstOrNull()?.let { AutomationRunContent(it.state, it.time, null) }
-                    if (context.tool.isPending) Text("点击步骤查看完整配置", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else if (data.tasks.size > 3 || data.runs.isNotEmpty()) Text("点击步骤查看全部", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (data.tasks.size > 3 || data.runs.isNotEmpty()) Text("点击步骤查看全部", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -84,16 +107,40 @@ object AutomationToolUI : ToolUIRenderer {
         val nav = LocalNavController.current
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp),
-            contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(data.title, style = MaterialTheme.typography.headlineSmall)
-                data.status?.let { Text(it, modifier = Modifier.padding(top = 8.dp), color = if (data.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+                val taskName = data.task?.name?.takeIf { it.isNotBlank() }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(taskName ?: data.title, style = MaterialTheme.typography.titleLargeEmphasized)
+                    val subtitle = listOfNotNull(data.title.takeIf { taskName != null }, data.status).joinToString(" · ")
+                    if (subtitle.isNotEmpty()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (data.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             data.task?.let { task ->
-                item { Text(task.name, style = MaterialTheme.typography.titleLarge) }
+                if (data.changes == null) {
+                    item {
+                        val definition = task.definition
+                        if (definition != null && (context.tool.isPending || !data.compactOperation)) {
+                            AutomationDefinitionDetails(definition, settings, task.enabled)
+                        } else {
+                            TaskPreview(task, showName = false, compact = false)
+                        }
+                    }
+                }
+            }
+            data.changes?.let { changes ->
                 item {
-                    task.definition?.let { AutomationDefinitionDetails(it, settings, task.enabled) } ?: TaskPreview(task, showName = false, compact = false)
+                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        TaskChangeComparison(changes, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    }
                 }
             }
             data.error?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
@@ -119,6 +166,47 @@ object AutomationToolUI : ToolUIRenderer {
                 if (choices.isEmpty()) item { Text("暂无可选内容", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(choices) { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
+        }
+    }
+}
+
+@Composable
+private fun TaskChangeComparison(changes: List<AutomationTaskChange>, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        if (changes.isEmpty()) {
+            Text(
+                text = stringResource(R.string.automation_no_changes),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            changes.forEachIndexed { index, change ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                TaskChangeDetail(change)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskChangeDetail(change: AutomationTaskChange) {
+    if (change.field == AUTOMATION_PROMPT_FIELD) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(change.field, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                if (change.additions > 0) Text("+${change.additions}", style = MaterialTheme.typography.labelSmall, color = DiffAddedColor)
+                if (change.deletions > 0) Text("−${change.deletions}", style = MaterialTheme.typography.labelSmall, color = DiffRemovedColor)
+            }
+            DiffView(change.preview, Modifier.fillMaxWidth(), showFileHeader = false, wrapLines = true)
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(change.field, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(0.4f))
+            DiffView(change.preview, Modifier.weight(0.6f), showFileHeader = false, wrapLines = true)
         }
     }
 }

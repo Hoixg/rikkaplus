@@ -1871,4 +1871,13 @@
   <string name="setting_display_page_chat_scroll_mode_desc">讓您的訊息保持在頂端，或隨回覆一起捲動</string>
   <string name="setting_display_page_chat_scroll_mode_pin">釘選我的訊息</string>
   <string name="setting_display_page_chat_scroll_mode_follow">跟隨回覆</string>
+  <string name="automation_settings_title">排程任務設定</string>
+  <string name="automation_ai_approval_title">AI 操作審批</string>
+  <string name="automation_ai_approval_create">新增排程任務</string>
+  <string name="automation_ai_approval_update">修改排程任務</string>
+  <string name="automation_ai_approval_run">立即執行排程任務</string>
+  <string name="automation_ai_approval_delete">刪除排程任務</string>
+  <string name="automation_background_settings">背景執行與權限</string>
+  <string name="automation_no_changes">設定沒有變更</string>
+  <string name="automation_ai_approval_desc">關閉某項審批後，AI 可直接執行該操作。</string>
 </resources>

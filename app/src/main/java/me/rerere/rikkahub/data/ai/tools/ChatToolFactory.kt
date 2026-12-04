@@ -90,7 +90,6 @@ class ChatToolFactory(
                         assistant.id,
                         conversationId,
                         cancelAutomation,
-                        getMessages,
                     )
                 )
             }

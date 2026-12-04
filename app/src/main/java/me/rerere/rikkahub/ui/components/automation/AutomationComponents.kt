@@ -36,11 +36,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.uuid.Uuid
 
-internal fun modeLabel(mode: TaskMode) = when (mode) {
-    TaskMode.NEW_CHAT -> "新建聊天"
-    TaskMode.FOLLOW_UP -> "继续聊天"
-    TaskMode.REGENERATE -> "重新生成"
-}
+internal fun modeLabel(mode: TaskMode) = mode.label
 
 internal fun taskModelLabel(definition: TaskDefinition, settings: Settings, followingModel: Model? = null): String {
     val model = definition.modelId?.let { runCatching { settings.findModelById(Uuid.parse(it)) }.getOrNull() }
