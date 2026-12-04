@@ -139,6 +139,7 @@ data class TaskDefinition(
     val schedule: TaskSchedule = TaskSchedule(),
     val notify: Boolean = true,
     val resetContextBeforeRun: Boolean = false,
+    val allowedTriggerTaskIds: Set<String> = emptySet(),
 ) {
     fun validate() {
         require(name.isNotBlank()) { "请输入任务名称" }

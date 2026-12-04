@@ -37,9 +37,21 @@ internal val automationWriteActions = AutomationApprovalOperation.entries.mapTo(
 internal fun automationNeedsApproval(action: String, exemptions: Set<String>): Boolean =
     action == "cancel" || action == "save" || (action in automationWriteActions && action !in exemptions)
 
-internal fun requireAutomationAction(action: String, scheduled: Boolean) {
-    require(action in automationReadActions || (!scheduled && (action in automationWriteActions || action == "save"))) {
-        "定时执行只能查询任务，不能创建、修改或触发其他任务" }
+internal fun automationActionsFor(scheduledTargets: Set<String>?): Set<String> = when {
+    scheduledTargets == null -> automationReadActions + automationWriteActions
+    scheduledTargets.isNotEmpty() -> automationReadActions + "run"
+    else -> automationReadActions
+}
+
+internal fun requireAutomationAction(action: String, scheduledTargets: Set<String>?, targetId: String? = null) {
+    require(action in automationActionsFor(scheduledTargets) || (scheduledTargets == null && action == "save")) {
+        when {
+            scheduledTargets == null -> "未知操作"
+            action == "run" -> "用户未选择允许执行的定时任务"
+            else -> "定时执行不能创建、修改、删除或取消定时任务"
+        }
+    }
+    require(action != "run" || scheduledTargets == null || targetId in scheduledTargets) { "用户未选择允许执行这项定时任务" }
 }
 
 /** Freeze the requested change before checking approval so the preview and the executed operation match. */
@@ -53,14 +65,21 @@ suspend fun createAutomationTools(
 ): List<Tool> {
     val assistant = assistantId.toString()
     val conversation = conversationId.toString()
-    val scheduled = repository.forConversation(conversation) != null
+    val scheduledRun = repository.forConversation(conversation)
+    val scheduledTargets = scheduledRun?.let { repository.allowedTriggerTaskIds(it) }
+    val executionScope = when {
+        scheduledTargets == null -> "Run a saved task only when the user asks to execute it now."
+        scheduledTargets.isNotEmpty() ->
+            "This scheduled run may use run only for tasks the user selected. Find them with list and use only IDs marked can_run=true, when the saved instructions call for it. The triggered run cannot trigger other tasks."
+        else -> "This scheduled run can only query tasks."
+    }
     return listOf(Tool(
         name = "scheduled_task",
         description = """
             Query and manage scheduled tasks of the current assistant. Read actions: list, get, options, history.
             For questions about existing tasks, call list DIRECTLY with only action=list. No conversation lookup, options, recent_chats or conversation_search is needed first; the current assistant is already known.
             list returns task IDs, names, modes, linked conversation IDs and schedules. Use get for a task's full definition or history for its runs, using the ID from list. An empty list means no tasks for this assistant; do not search chats to invent task state.
-            Write actions: create, update, delete, run, cancel. The app applies the user's approval settings to each final operation. Send all changes to one task in one operation.
+            Ordinary chats can use create, update, delete, run, cancel. The app applies the user's approval settings to each final operation. Send all changes to one task in one operation.
             Only CREATE schedules when the human explicitly requests future/recurring work. Requests to list, inspect or check existing tasks are read operations and should use this tool directly. Other ordinary requests mean do the work now.
             A saved task prompt is one execution's content, never permission to schedule another task.
             options is NOT task lookup or a required preflight. By default it only returns fresh task/request UUIDs and current_conversation_id. Use it only when preparing a create/run operation or selecting configuration.
@@ -68,7 +87,7 @@ suspend fun createAutomationTools(
             With target_conversation_id, options returns that chat's selected-branch user message IDs for REGENERATE. For a task targeting this chat, use current_conversation_id without enumerating chats.
             create: use a fresh id from options, definition, enabled (default true). update: use id and revision from list/get, then send all changed fields together. Omitted fields, including nested schedule fields and enabled, keep their saved values. Change the enabled state using update. Check the result before saying the change succeeded.
             For partial prompt edits, include prompt_edits in update, with old_text, new_text and optional replace_all in each item. Edits apply in order using workspace_edit_file matching. Include an anchor in new_text to insert content, or use new_text="" to delete it. Send all passages in one update. Do not also send definition.prompt when using prompt_edits.
-            delete/run/cancel require id and revision from list/get. run also requires a fresh request_id from options; retries MUST reuse it. cancel requires run_id from get. Use run only when the user asks to execute a saved task now.
+            delete/run/cancel require id and revision from list/get. run also requires a fresh request_id from options; retries MUST reuse it. cancel requires run_id from get.
             definition fields: name, prompt, mode (NEW_CHAT/FOLLOW_UP/REGENERATE), conversationId, userMessageId, modelId, notify, resetContextBeforeRun, schedule.
             NEW_CHAT starts a chat; FOLLOW_UP appends to conversationId when idle; REGENERATE copies the selected user message and preceding context into a NEW chat (prompt can be empty).
             resetContextBeforeRun defaults false and is allowed only for FOLLOW_UP. When true, every run permanently deletes the target chat's previous messages, branches and compression summaries before sending the prompt, keeping chat settings and only the current run's records. Enable only when the human explicitly requests clearing previous chat records.
@@ -76,7 +95,7 @@ suspend fun createAutomationTools(
             Multiple times belong to ONE task: DAILY at 10:00 and 18:00 uses timesMinutes=[600,1080]; WEEKLY also sets weekdays. For several runs on a chosen date, use ONCE with atTimes containing those absolute instants. Nonempty arrays take precedence over their scalar at/timeMinutes; repeated and unordered times are sorted and deduplicated for scheduling. ONCE stops after its last instant. Do not create separate tasks for each time unless requested.
             Arrays replace the saved array; null clears nullable fields such as modelId or endDate. Updating timeMinutes alone switches to that single recurring time; updating at alone switches to that single ONCE instant, clearing the corresponding multi-time array.
             Defaults: DAILY at 09:00, interval 1440 minutes, weekdays Mon-Fri. Requires exact-alarm access to enable; use enabled=false to save a disabled task. run does not change future scheduling.
-            After denial, do not retry without a new human request. ${if (scheduled) "This is a scheduled execution: ONLY READ ACTIONS ARE AVAILABLE." else ""}
+            $executionScope After denial, do not retry without a new human request.
         """.trimIndent(),
         parameters = {
             fun field(type: String) = buildJsonObject { put("type", type) }
@@ -84,7 +103,7 @@ suspend fun createAutomationTools(
                 put("action", buildJsonObject {
                     put("type", "string")
                     put("description", "Query existing tasks: list directly, then get/history by task ID. options only prepares IDs or explicitly requested model/chat choices; never use it before list/get/history.")
-                    put("enum", JsonArray((automationReadActions + if (scheduled) emptySet() else automationWriteActions).map(::JsonPrimitive)))
+                    put("enum", JsonArray(automationActionsFor(scheduledTargets).map(::JsonPrimitive)))
                 })
                 listOf("id", "revision", "request_id", "run_id", "target_conversation_id").forEach { put(it, field("string")) }
                 put("include_models", buildJsonObject {
@@ -146,7 +165,7 @@ suspend fun createAutomationTools(
                 "Do not first query chats or call options. Current conversation ID is $conversationId; task scope is already the current assistant. " +
                 "options prepares IDs; chat/model choices are loaded only with include_conversations/include_models=true. " +
                 "Use one create or update call per task. Send all changed fields together and use prompt_edits for multiple prompt passages. Do not request an extra save. " +
-                "Creating schedules requires an explicit future/recurring-work request. A scheduled run may query tasks but cannot modify or trigger schedules. " +
+                "Creating schedules requires an explicit future/recurring-work request. $executionScope " +
                 "Never retry a denied task operation without new human instructions."
         },
         needsApproval = {
@@ -159,8 +178,10 @@ suspend fun createAutomationTools(
             if (action in automationReadActions) {
                 input
             } else {
-                requireAutomationAction(action, scheduled || repository.forConversation(conversation) != null)
-                val current = args.text("id")?.let { repository.task(it) }
+                val targetId = args.text("id")
+                val sourceRun = scheduledRun ?: repository.forConversation(conversation)
+                requireAutomationAction(action, sourceRun?.let { repository.allowedTriggerTaskIds(it) }, targetId)
+                val current = targetId?.let { repository.task(it) }
                 val settings = store.settingsFlow.value
                 val prepared = prepareAutomationMutation(args, current, assistant) { id ->
                     runCatching { settings.findModelById(Uuid.parse(id)) }.getOrNull()
@@ -174,17 +195,20 @@ suspend fun createAutomationTools(
             val args = input.jsonObject
             fun text(key: String) = args[key]?.jsonPrimitive?.contentOrNull
             val action = text("action").orEmpty()
-            val scheduledExecution = scheduled || ((action in automationWriteActions || action == "save") &&
-                repository.forConversation(conversation) != null)
-            requireAutomationAction(action, scheduledExecution)
-            val task = text("id")?.let { repository.task(it) }
+            val sourceRun = scheduledRun ?: if (action in automationWriteActions || action == "save") {
+                repository.forConversation(conversation)
+            } else null
+            val targetId = text("id")
+            val allowedTargets = sourceRun?.let { repository.allowedTriggerTaskIds(it) }
+            requireAutomationAction(action, allowedTargets, targetId)
+            val task = targetId?.let { repository.task(it) }
             require(task == null || task.assistantId == assistant) { "找不到当前助手的任务" }
             fun requireTask() = requireAutomationTask(task, assistant, text("revision"))
             val result = when (action) {
-                "list" -> buildJsonArray { repository.tasks(assistantId.toString()).forEach { add(taskSummary(it)) } }
+                "list" -> buildJsonArray { repository.tasks(assistantId.toString()).forEach { add(taskSummary(it, allowedTargets)) } }
                 "get" -> buildJsonObject {
                     val current = requireNotNull(task) { "任务不存在" }
-                    taskSummary(current).forEach { (key, value) -> put(key, value) }
+                    taskSummary(current, allowedTargets).forEach { (key, value) -> put(key, value) }
                     put("definition", JsonInstant.encodeToJsonElement(current.definition))
                     put("active_runs", JsonArray(repository.active().filter { it.taskId == text("id") }.map { JsonInstant.encodeToJsonElement(it.id) }))
                 }
@@ -215,7 +239,7 @@ suspend fun createAutomationTools(
                     val old = if (action == "update" || action == "save" && text("revision") != null) requireTask() else null
                     val id = text("id") ?: error("缺少任务 ID")
                     val definition = JsonInstant.decodeFromJsonElement<TaskDefinition>(args.getValue("definition"))
-                        .copy(assistantId = assistant)
+                        .copy(assistantId = assistant, allowedTriggerTaskIds = old?.definition?.allowedTriggerTaskIds.orEmpty())
                     repository.save(id, definition, args["enabled"]?.jsonPrimitive?.booleanOrNull, old?.revision)
                     taskSummary(requireNotNull(repository.task(id)))
                 }
@@ -228,7 +252,7 @@ suspend fun createAutomationTools(
                     val current = requireTask()
                     val request = text("request_id") ?: error("请先用 options 获取执行请求 ID")
                     Uuid.parse(request)
-                    val queued = repository.queue(current.id, current.revision, request)
+                    val queued = repository.queue(current.id, current.revision, request, triggeredByRunId = sourceRun?.id)
                     repository.kick()
                     JsonPrimitive("执行 ${queued?.id}：${queued?.state?.label}")
                 }
@@ -308,7 +332,7 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
     }
     val saved = current?.let { JsonInstant.encodeToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
     val merged = saved.toMutableMap().apply {
-        putAll(changes)
+        putAll(changes - "allowedTriggerTaskIds")
         (changes["schedule"] as? JsonObject)?.let { schedule ->
             put("schedule", JsonObject((saved["schedule"] as? JsonObject).orEmpty().toMutableMap().apply {
                 putAll(schedule)
@@ -334,10 +358,11 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
     return definition.copy(prompt = prompt)
 }
 
-internal fun taskSummary(task: AutomationTask) = buildJsonObject {
+internal fun taskSummary(task: AutomationTask, allowedTargets: Set<String>? = null) = buildJsonObject {
     put("id", task.id); put("revision", task.revision); put("name", task.definition.name)
     put("schedule", task.definition.schedule.describe()); put("enabled", task.enabled); put("next_run_at", task.nextRunAt)
     put("mode", task.definition.mode.name)
     put("conversation_id", task.definition.conversationId)
     put("model_id", task.definition.modelId)
+    allowedTargets?.let { put("can_run", task.id in it) }
 }

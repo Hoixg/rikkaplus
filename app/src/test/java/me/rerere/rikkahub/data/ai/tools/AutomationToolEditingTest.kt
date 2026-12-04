@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.ai.tools
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
@@ -14,6 +15,7 @@ import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskSchedule
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,6 +60,19 @@ class AutomationToolEditingTest {
     @Test fun `renaming or replacing a prompt preserves every omitted field`() {
         assertEquals(definition.copy(name = "日报"), edit("""{"definition":{"name":"日报"}}"""))
         assertEquals(definition.copy(prompt = "新要求"), edit("""{"definition":{"prompt":"新要求"}}"""))
+    }
+
+    @Test fun `AI edits cannot change the selected trigger targets`() {
+        val selected = definition.copy(allowedTriggerTaskIds = setOf("fallback"))
+        assertEquals(selected.copy(name = "日报"), edit("""{"definition":{"name":"日报","allowedTriggerTaskIds":[]}}""", selected))
+        val created = edit("""{"definition":{"name":"日报","prompt":"报告","schedule":{},"allowedTriggerTaskIds":["fallback"]}}""", null)
+        assertTrue(created.allowedTriggerTaskIds.isEmpty())
+    }
+
+    @Test fun `scheduled queries mark only selected tasks as runnable`() {
+        assertEquals(JsonPrimitive(true), taskSummary(task, setOf(task.id))["can_run"])
+        assertEquals(JsonPrimitive(false), taskSummary(task, setOf("other"))["can_run"])
+        assertFalse("can_run" in taskSummary(task))
     }
 
     @Test fun `nested schedule edits preserve the prompt weekdays and date range`() {

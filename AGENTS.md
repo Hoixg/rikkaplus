@@ -140,7 +140,9 @@ The `1.0` scheduled-task feature is an independent implementation in `data/autom
 `automation_run` tables contain only this branch's data. Do not import historical custom task/job schemas,
 Worker shims, migration chains, or timed approvals. Reuse ChatService,
 ConversationSession, existing model/assistant pickers, and the normal agent tool approvals. Scheduled executions
-must keep task management read-only, and model overrides must not change the assistant or conversation default.
+can query tasks and may queue only existing tasks that the user selected in the source task's editor. Check the selected
+IDs before approval and at enqueue time. Triggered runs cannot trigger another task. Model overrides must not change
+the assistant or conversation default.
 Compression shares the session job slot with generation; queued messages and scheduled executions must wait for it to finish.
 AI task updates accept only changed definition fields, including partial schedule fields, and retain omitted values.
 Apply multiple prompt edits in order in one `update` with `prompt_edits`, reusing the workspace's `replaceText`.

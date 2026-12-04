@@ -16,6 +16,40 @@ class AutomationTaskTest {
     private val task =
         AutomationTask("task-id", definition.assistantId, definition, true, "old-revision", 1_801_000, 1000, 1000)
 
+    @Test fun `triggered task cannot chain even if its saved setting allows it`() {
+        val sourceTask = task.copy(definition = definition.copy(allowedTriggerTaskIds = setOf("fallback")))
+        val parent = AutomationRun("run-id", sourceTask.id, sourceTask.definition, 1000, false, RunState.RUNNING)
+        val target = task.copy(id = "fallback", definition = definition.copy(allowedTriggerTaskIds = setOf(task.id)))
+        val childDefinition = parent.definitionForTriggeredTask(target, sourceTask)
+        assertEquals(definition, childDefinition)
+        assertEquals(setOf(task.id), target.definition.allowedTriggerTaskIds)
+
+        val restored = AutomationConverters.decodeDefinition(AutomationConverters.encodeDefinition(childDefinition))
+        val child = AutomationRun("child", target.id, restored, 1000, true, RunState.RUNNING)
+        assertTrue(runCatching { child.definitionForTriggeredTask(sourceTask, target) }.isFailure)
+        assertTrue(runCatching { parent.definitionForTriggeredTask(task, sourceTask) }.isFailure)
+        assertTrue(runCatching { parent.definitionForTriggeredTask(target.copy(id = "unselected"), sourceTask) }.isFailure)
+        assertTrue(runCatching { parent.definitionForTriggeredTask(target.copy(assistantId = "other"), sourceTask) }.isFailure)
+        assertTrue(runCatching { parent.copy(state = RunState.SUCCESS).definitionForTriggeredTask(target, sourceTask) }.isFailure)
+    }
+
+    @Test fun `removing a selected task revokes it for the current run and additions apply to new runs`() {
+        val saved = definition.copy(allowedTriggerTaskIds = setOf("removed", "kept"))
+        val run = AutomationRun("run-id", task.id, saved, 1000, false, RunState.RUNNING)
+        val updated = task.copy(definition = definition.copy(allowedTriggerTaskIds = setOf("kept", "new")))
+        assertEquals(setOf("kept"), run.allowedTriggerTaskIds(updated))
+        assertTrue(runCatching { run.definitionForTriggeredTask(task.copy(id = "removed"), updated) }.isFailure)
+        assertTrue(runCatching { run.definitionForTriggeredTask(task.copy(id = "new"), updated) }.isFailure)
+        assertEquals(definition, run.definitionForTriggeredTask(task.copy(id = "kept"), updated))
+    }
+
+    @Test fun `only explicit target IDs grant permission after restoring a task definition`() {
+        assertTrue(AutomationConverters.decodeDefinition("{}").allowedTriggerTaskIds.isEmpty())
+        assertTrue(AutomationConverters.decodeDefinition("""{"allowRunningOtherTasks":true}""").allowedTriggerTaskIds.isEmpty())
+        val selected = definition.copy(allowedTriggerTaskIds = setOf("fallback-b", "fallback-c"))
+        assertEquals(selected, AutomationConverters.decodeDefinition(AutomationConverters.encodeDefinition(selected)))
+    }
+
     @Test fun `reordering and deduplicating times preserves an unconsumed late alarm`() {
         val before = definition.copy(schedule = TaskSchedule(timesMinutes = listOf(600, 1080)))
         val calendar = task.copy(definition = before, nextRunAt = 1000)

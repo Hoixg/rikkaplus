@@ -32,6 +32,9 @@ class AutomationRepository(
     suspend fun history(id: String) = dao.history(id)
     suspend fun forConversation(id: String) = dao.forConversation(id)
 
+    internal suspend fun allowedTriggerTaskIds(run: AutomationRun): Set<String> =
+        if (run.definition.allowedTriggerTaskIds.isEmpty()) emptySet() else run.allowedTriggerTaskIds(dao.task(run.taskId))
+
     /** Only this branch's own schema is read. A killed generation is never sent again automatically. */
     suspend fun recover() = startup.withLock {
         if (recovered) return@withLock
@@ -109,7 +112,13 @@ class AutomationRepository(
         }
     }
 
-    suspend fun queue(id: String, revision: String, requestId: String = Uuid.random().toString(), dueAt: Long? = null): AutomationRun? {
+    suspend fun queue(
+        id: String,
+        revision: String,
+        requestId: String = Uuid.random().toString(),
+        dueAt: Long? = null,
+        triggeredByRunId: String? = null,
+    ): AutomationRun? {
         recover()
         val result = lock.withLock {
             database.withTransaction {
@@ -119,12 +128,16 @@ class AutomationRepository(
                     return@withTransaction null
                 }
                 require(task.revision == revision) { "任务已变化，请重新读取" }
+                val definition = triggeredByRunId?.let { sourceId ->
+                    val source = requireNotNull(dao.run(sourceId)) { "触发本次执行的定时任务已结束" }
+                    source.definitionForTriggeredTask(task, dao.task(source.taskId))
+                } ?: task.definition
                 val active = dao.active().firstOrNull { it.taskId == id }
                 if (dueAt != null) {
                     val next = task.definition.schedule.next(System.currentTimeMillis(), task.createdAt)
                     dao.put(task.copy(nextRunAt = next, enabled = next != null))
                 }
-                val run = AutomationRun(requestId, id, task.definition, dueAt ?: System.currentTimeMillis(), dueAt == null)
+                val run = AutomationRun(requestId, id, definition, dueAt ?: System.currentTimeMillis(), dueAt == null)
                 val recorded = if (active == null) run else run.ended(RunState.SKIPPED, "上一次执行尚未结束")
                 dao.put(recorded)
                 dao.prune(id)

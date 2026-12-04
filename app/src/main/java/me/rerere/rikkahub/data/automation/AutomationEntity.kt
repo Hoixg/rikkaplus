@@ -79,7 +79,19 @@ data class AutomationRun(
     val generationMs: Long = 0,
     val endedAt: Long? = null,
     val detail: String = "",
-)
+) {
+    internal fun allowedTriggerTaskIds(currentTask: AutomationTask?): Set<String> {
+        if (currentTask == null || currentTask.id != taskId || currentTask.assistantId != definition.assistantId) return emptySet()
+        return definition.allowedTriggerTaskIds.intersect(currentTask.definition.allowedTriggerTaskIds) - taskId
+    }
+
+    internal fun definitionForTriggeredTask(target: AutomationTask, currentTask: AutomationTask?): TaskDefinition {
+        require(state == RunState.RUNNING) { "当前定时任务已结束或暂停" }
+        require(target.assistantId == definition.assistantId) { "只能执行当前助手的其他定时任务" }
+        require(target.id in allowedTriggerTaskIds(currentTask)) { "用户未选择允许执行这项定时任务" }
+        return target.definition.copy(allowedTriggerTaskIds = emptySet())
+    }
+}
 
 object AutomationConverters {
     @TypeConverter fun encodeDefinition(value: TaskDefinition): String = JsonInstant.encodeToString(value)

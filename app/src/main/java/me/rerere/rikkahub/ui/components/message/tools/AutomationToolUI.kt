@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Clock01
@@ -82,20 +84,24 @@ object AutomationToolUI : ToolUIRenderer {
             TaskChangeComparison(data.changes)
             return
         }
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                data.status?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = if (data.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
-                if (data.error != null) {
-                    Text(data.error.lineSequence().first(), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    data.task?.let {
-                        TaskPreview(it, showName = false, pendingSave = context.tool.isPending && data.action == "save")
-                        if (it.definition?.resetContextBeforeRun == true) Text("每次执行前清空目标聊天记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                    data.tasks.take(3).forEach { TaskPreview(it) }
-                    data.runs.firstOrNull()?.let { AutomationRunContent(it.state, it.time, null) }
-                    if (data.tasks.size > 3 || data.runs.isNotEmpty()) Text("点击步骤查看全部", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            data.status?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium,
+                    color = if (data.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (data.error != null) {
+                Text(data.error.lineSequence().first(), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            } else {
+                data.task?.let {
+                    TaskPreview(it, showName = false, pendingSave = context.tool.isPending && data.action == "save")
+                    if (it.definition?.resetContextBeforeRun == true) Text(
+                        "每次执行前清空目标聊天记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                    )
                 }
+                data.tasks.take(2).forEach { task ->
+                    Text(task.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                data.runs.firstOrNull()?.let { AutomationRunContent(it.state, it.time, null) }
             }
         }
     }
@@ -155,9 +161,10 @@ object AutomationToolUI : ToolUIRenderer {
                     enabled = run.conversationId != null,
                     shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AutomationRunContent(run.state, run.time, run.detail)
-                        if (run.conversationId != null) Text("查看聊天", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) { AutomationRunContent(run.state, run.time, run.detail) }
+                        if (run.conversationId != null) Icon(HugeIcons.ArrowRight01, "查看聊天")
                     }
                 }
             }
@@ -190,24 +197,15 @@ private fun TaskChangeComparison(changes: List<AutomationTaskChange>, modifier: 
 
 @Composable
 private fun TaskChangeDetail(change: AutomationTaskChange) {
-    if (change.field == AUTOMATION_PROMPT_FIELD) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(change.field, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(change.field, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            if (change.field == AUTOMATION_PROMPT_FIELD) {
                 if (change.additions > 0) Text("+${change.additions}", style = MaterialTheme.typography.labelSmall, color = DiffAddedColor)
                 if (change.deletions > 0) Text("−${change.deletions}", style = MaterialTheme.typography.labelSmall, color = DiffRemovedColor)
             }
-            DiffView(change.preview, Modifier.fillMaxWidth(), showFileHeader = false, wrapLines = true)
         }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(change.field, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(0.4f))
-            DiffView(change.preview, Modifier.weight(0.6f), showFileHeader = false, wrapLines = true)
-        }
+        DiffView(change.preview, Modifier.fillMaxWidth(), showFileHeader = false, wrapLines = true)
     }
 }
 

@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.ai.tools
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,12 +18,25 @@ class AutomationPolicyTest {
         assertTrue(automationNeedsApproval("save", setOf("save")))
     }
 
-    @Test fun `scheduled execution cannot mutate or trigger schedules`() {
-        automationReadActions.forEach { requireAutomationAction(it, scheduled = true) }
+    @Test fun `scheduled execution without permission can only query tasks`() {
+        val targets = emptySet<String>()
+        assertEquals(automationReadActions, automationActionsFor(targets))
+        automationReadActions.forEach { requireAutomationAction(it, targets) }
         automationWriteActions.forEach {
-            assertTrue(runCatching { requireAutomationAction(it, scheduled = true) }.isFailure)
-            requireAutomationAction(it, scheduled = false)
+            assertTrue(runCatching { requireAutomationAction(it, targets) }.isFailure)
+            requireAutomationAction(it, null)
         }
-        assertTrue(runCatching { requireAutomationAction("unknown", false) }.isFailure)
+        assertTrue(runCatching { requireAutomationAction("unknown", null) }.isFailure)
+    }
+
+    @Test fun `scheduled execution can only trigger individual selected tasks`() {
+        val targets = setOf("fallback-b", "fallback-c", "fallback-d")
+        assertEquals(automationReadActions + "run", automationActionsFor(targets))
+        targets.forEach { requireAutomationAction("run", targets, targetId = it) }
+        assertTrue(runCatching { requireAutomationAction("run", targets, targetId = "unselected") }.isFailure)
+        assertTrue(runCatching { requireAutomationAction("run", targets) }.isFailure)
+        (automationWriteActions - "run" + "save").forEach {
+            assertTrue(runCatching { requireAutomationAction(it, targets) }.isFailure)
+        }
     }
 }
