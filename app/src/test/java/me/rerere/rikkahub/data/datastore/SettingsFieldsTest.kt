@@ -39,6 +39,7 @@ class SettingsFieldsTest {
         assertEquals("existing assistant", assistant.name)
         assertEquals("keep this prompt", assistant.systemPrompt)
         assertEquals(listOf(LocalToolOption.PhoneUse, LocalToolOption.Termux), assistant.localTools)
+        assertFalse(assistant.mediaCreationSkipApproval)
 
         val saved = mutablePreferencesOf().apply { putSettings(settings) }
         assertEquals(settings.assistants, saved.toSettings().assistants)
@@ -164,7 +165,12 @@ private val SAMPLE = Settings(
     autoCompressThreshold = 0.9f,
     assistantId = id(20),
     providers = listOf(ProviderSetting.OpenAI(id = id(31), name = "Provider")),
-    assistants = listOf(Assistant(id = id(20), name = "Assistant")),
+    assistants = listOf(Assistant(
+        id = id(20),
+        name = "Assistant",
+        localTools = listOf(LocalToolOption.MediaCreation),
+        mediaCreationSkipApproval = true,
+    )),
     assistantTags = listOf(Tag(id = id(7), name = "tag")),
     searchServices = listOf(
         SearchServiceOptions.BingLocalOptions(id = id(21)),

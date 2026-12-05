@@ -230,6 +230,33 @@ class MediaCreationToolsTest {
         assertNotNull(PreparedMediaRequest.fromJson(prepared).recordId)
     }
 
+    @Test fun `only generation uses the current approval preference`() = runTest {
+        var needsApproval = true
+        val tools = createMediaCreationTools(
+            getProviders = { providers },
+            getMessages = { emptyList() },
+            submit = { error("Preparation must not submit a request") },
+            read = { emptyList() },
+            cancel = { emptyList() },
+            needsGenerationApproval = { needsApproval },
+        ).associateBy { it.name }
+        val generate = tools.getValue(MEDIA_GENERATE_TOOL)
+        val prepared = listOf(arguments(), arguments(volcano, MediaKind.VIDEO)).map {
+            generate.prepareArguments(mediaToolJson.encodeToJsonElement(it))
+        }
+        assertTrue(prepared.all(generate.needsApproval))
+
+        needsApproval = false
+        assertTrue(prepared.none(generate.needsApproval))
+        val recordId = PreparedMediaRequest.fromJson(prepared.first()).recordId
+        val record = JsonObject(mapOf("record_id" to JsonPrimitive(recordId.toString())))
+        assertTrue(tools.getValue(MEDIA_TASK_CANCEL_TOOL).needsApproval(record))
+        assertFalse(tools.getValue(MEDIA_TASK_READ_TOOL).needsApproval(record))
+
+        needsApproval = true
+        assertTrue(prepared.all(generate.needsApproval))
+    }
+
     @Test fun `local media tools suppress duplicate native image generation only when enabled`() {
         val model = Model(tools = setOf(BuiltInTools.ImageGeneration, BuiltInTools.Search))
         assertEquals(model, mediaToolChatModel(model, false))

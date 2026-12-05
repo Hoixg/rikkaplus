@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
@@ -52,11 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
@@ -70,8 +64,8 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
-import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
+import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.UiState
 import me.rerere.rikkahub.utils.fileSizeToString
@@ -96,31 +90,25 @@ internal fun BackupActionIcon(
     }
 }
 
-// 「备份内容」多选项，本地、WebDAV、S3 共用
-internal fun <T> CardGroupScope.backupContentItem(
+@Composable
+internal fun <T> BackupContentOptions(
     options: List<T>,
     selected: List<T>,
     workspaceOption: T,
     onChange: (List<T>) -> Unit,
     label: @Composable (T) -> String,
 ) {
-    options.forEachIndexed { index, option ->
-        val isSelected = option in selected
-        item(
-            onClick = { onChange(if (isSelected) selected - option else selected + option) },
-            modifier = Modifier.semantics(mergeDescendants = true) {
-                role = Role.Checkbox
-                toggleableState = ToggleableState(isSelected)
-            },
-            overlineContent = if (index == 0) { {
-                Text(stringResource(R.string.backup_page_backup_items))
-            } } else null,
-            headlineContent = { Text(label(option)) },
-            supportingContent = if (option == workspaceOption) { {
-                Text(stringResource(R.string.backup_page_workspace_files_desc))
-            } } else null,
-            trailingContent = { Checkbox(checked = isSelected, onCheckedChange = null) },
-        )
+    CardGroup(title = { Text(stringResource(R.string.backup_page_backup_items)) }) {
+        options.forEach { option ->
+            switchItem(
+                checked = option in selected,
+                onCheckedChange = { checked -> onChange(if (checked) selected + option else selected - option) },
+                supportingContent = if (option == workspaceOption) {
+                    { Text(stringResource(R.string.backup_page_workspace_files_desc)) }
+                } else null,
+                headlineContent = { Text(label(option)) },
+            )
+        }
     }
 }
 

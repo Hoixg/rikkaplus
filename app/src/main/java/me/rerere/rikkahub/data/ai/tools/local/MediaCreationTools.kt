@@ -264,6 +264,7 @@ internal fun createMediaCreationTools(
     submit: suspend (PreparedMediaRequest) -> List<UIMessagePart>,
     read: suspend (Uuid) -> List<UIMessagePart>,
     cancel: suspend (Uuid) -> List<UIMessagePart>,
+    needsGenerationApproval: () -> Boolean = { true },
 ): List<Tool> {
     fun taskId(value: JsonElement): Uuid {
         val arguments = value.jsonObject
@@ -276,7 +277,7 @@ internal fun createMediaCreationTools(
     return listOf(
         Tool(
             name = MEDIA_GENERATE_TOOL,
-            description = "Generate/edit images or generate videos through the configured Media Creation providers. Supports reference images/videos and first/last frames according to the selected model. Requires approval. Submits once, then waits locally until generation and output downloads finish, or the task fails or is cancelled. Returns the final record and available outputs in this same call. Do not poll, duplicate or automatically retry requests.",
+            description = "Generate/edit images or generate videos through the configured Media Creation providers. Supports reference images/videos and first/last frames according to the selected model. Follows the assistant's approval setting. Submits once, then waits locally until generation and output downloads finish, or the task fails or is cancelled. Returns the final record and available outputs in this same call. Do not poll, duplicate or automatically retry requests.",
             parameters = ::mediaGenerateSchema,
             systemPrompt = { model, messages -> buildString {
                 appendLine("[Media Creation: images and videos]")
@@ -298,7 +299,7 @@ internal fun createMediaCreationTools(
                     } }
                 }))
             } },
-            needsApproval = { true },
+            needsApproval = { needsGenerationApproval() },
             prepareArguments = { prepareMediaToolRequest(it, getProviders(), collectChatMediaReferences(getMessages())).toJson() },
             execute = { submit(PreparedMediaRequest.fromJson(it)) },
         ),

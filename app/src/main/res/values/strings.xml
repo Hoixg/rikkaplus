@@ -1781,6 +1781,8 @@
   <string name="about_page_check_updates">Check for updates</string>
   <string name="about_page_check_updates_desc">View versions and downloads on the RikkaPlus GitHub releases page</string>
   <string name="assistant_page_local_tools_media_creation_desc">Generate images and videos in chat using Media Creation providers, with reference assets and background tasks</string>
+  <string name="assistant_page_local_tools_media_creation_skip_approval">Run without approval</string>
+  <string name="assistant_page_local_tools_media_creation_skip_approval_desc">Let AI submit image and video jobs without confirmation.</string>
   <string name="chat_page_queue_more_and_reorder">More options; hold and drag to reorder</string>
   <string name="workspace_shared_environment_title">Shared Linux Environment</string>
   <string name="workspace_shared_environment_desc">Local workspaces in shared mode reuse this Linux environment and system tools. Project files stay separate. Independent and SSH workspaces use their own environments.</string>
@@ -1792,8 +1794,6 @@
   <string name="setting_mcp_management_settings_title">MCP Settings</string>
   <string name="setting_mcp_management_enabled_title">Allow AI to Manage MCP</string>
   <string name="setting_mcp_management_enabled_desc">Allow AI to view, add, edit, and delete MCP configurations. Each operation requires approval unless exempted below.</string>
-  <string name="setting_mcp_management_skip_approval_title">Skip Approval</string>
-  <string name="setting_mcp_management_skip_approval_desc">Only selected management operations can skip approval. Unselected operations still require approval. Turning this off keeps your selections.</string>
   <string name="setting_mcp_management_exempt_operations_title">Operations That Can Skip Approval</string>
   <string name="setting_mcp_management_operation_list">View MCP Configurations</string>
   <string name="setting_mcp_management_operation_create">Add MCP Connections</string>

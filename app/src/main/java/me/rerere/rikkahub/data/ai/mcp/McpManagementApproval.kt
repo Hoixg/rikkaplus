@@ -19,6 +19,16 @@ data class McpManagementApproval(
 ) {
     fun needsApproval(operation: McpManagementOperation): Boolean =
         !skipApproval || operation.key !in exemptOperations
+
+    fun withExemption(operation: McpManagementOperation, exempt: Boolean): McpManagementApproval {
+        // Older settings kept dormant selections when the master switch was off.
+        val activeExemptions = if (skipApproval) exemptOperations else emptySet()
+        val updated = if (exempt) activeExemptions + operation.key else activeExemptions - operation.key
+        return copy(
+            skipApproval = updated.isNotEmpty(),
+            exemptOperations = updated,
+        )
+    }
 }
 
 /** A supplied server ID selects editing; invalid IDs still cannot bypass edit approval. */

@@ -56,38 +56,22 @@ internal fun McpManagementSettingsSheet(
                     supportingContent = { Text(stringResource(R.string.setting_mcp_management_enabled_desc)) },
                 )
             }
-            CardGroup {
-                switchItem(
-                    checked = approval.skipApproval,
-                    onCheckedChange = { enabled ->
-                        onUpdate { it.copy(mcpManagementApproval = it.mcpManagementApproval.copy(skipApproval = enabled)) }
-                    },
-                    headlineContent = { Text(stringResource(R.string.setting_mcp_management_skip_approval_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_mcp_management_skip_approval_desc)) },
-                )
-            }
-            if (approval.skipApproval) {
-                CardGroup(title = { Text(stringResource(R.string.setting_mcp_management_exempt_operations_title)) }) {
-                    listOf(
-                        McpManagementOperation.LIST to R.string.setting_mcp_management_operation_list,
-                        McpManagementOperation.CREATE to R.string.setting_mcp_management_operation_create,
-                        McpManagementOperation.EDIT to R.string.setting_mcp_management_operation_edit,
-                        McpManagementOperation.DELETE to R.string.setting_mcp_management_operation_delete,
-                    ).forEach { (operation, title) ->
-                        switchItem(
-                            checked = operation.key in approval.exemptOperations,
-                            onCheckedChange = { exempt ->
-                                onUpdate { latest ->
-                                    val current = latest.mcpManagementApproval
-                                    latest.copy(mcpManagementApproval = current.copy(
-                                        exemptOperations = if (exempt) current.exemptOperations + operation.key
-                                        else current.exemptOperations - operation.key,
-                                    ))
-                                }
-                            },
-                            headlineContent = { Text(stringResource(title)) },
-                        )
-                    }
+            CardGroup(title = { Text(stringResource(R.string.setting_mcp_management_exempt_operations_title)) }) {
+                listOf(
+                    McpManagementOperation.LIST to R.string.setting_mcp_management_operation_list,
+                    McpManagementOperation.CREATE to R.string.setting_mcp_management_operation_create,
+                    McpManagementOperation.EDIT to R.string.setting_mcp_management_operation_edit,
+                    McpManagementOperation.DELETE to R.string.setting_mcp_management_operation_delete,
+                ).forEach { (operation, title) ->
+                    switchItem(
+                        checked = !approval.needsApproval(operation),
+                        onCheckedChange = { exempt ->
+                            onUpdate { latest ->
+                                latest.copy(mcpManagementApproval = latest.mcpManagementApproval.withExemption(operation, exempt))
+                            }
+                        },
+                        headlineContent = { Text(stringResource(title)) },
+                    )
                 }
             }
         }

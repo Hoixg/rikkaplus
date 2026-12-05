@@ -274,6 +274,14 @@ private fun AssistantLocalToolContent(
                 title = R.string.media_creation_title,
                 description = R.string.assistant_page_local_tools_media_creation_desc,
             )
+            if (LocalToolOption.MediaCreation in assistant.localTools) {
+                switchItem(
+                    checked = assistant.mediaCreationSkipApproval,
+                    onCheckedChange = { onUpdate(assistant.copy(mediaCreationSkipApproval = it)) },
+                    headlineContent = { Text(stringResource(R.string.assistant_page_local_tools_media_creation_skip_approval)) },
+                    supportingContent = { Text(stringResource(R.string.assistant_page_local_tools_media_creation_skip_approval_desc)) },
+                )
+            }
             toolItem(
                 option = LocalToolOption.JavascriptEngine,
                 icon = HugeIcons.JavaScript,

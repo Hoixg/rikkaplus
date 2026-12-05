@@ -27,11 +27,11 @@ import me.rerere.rikkahub.data.datastore.WebDavConfig
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.pages.backup.BackupVM
+import me.rerere.rikkahub.ui.pages.backup.components.BackupContentOptions
 import me.rerere.rikkahub.ui.pages.backup.components.BackupFileInfo
 import me.rerere.rikkahub.ui.pages.backup.components.BackupFilesSheet
 import me.rerere.rikkahub.ui.pages.backup.components.RemoteBackupLayout
 import me.rerere.rikkahub.ui.pages.backup.components.RemoteBackupStatus
-import me.rerere.rikkahub.ui.pages.backup.components.backupContentItem
 
 @Composable
 fun WebDavTab(
@@ -160,18 +160,16 @@ fun WebDavTab(
             }
         }
 
-        CardGroup {
-            backupContentItem(
-                options = WebDavConfig.BackupItem.entries,
-                selected = webDavConfig.items,
-                workspaceOption = WebDavConfig.BackupItem.WORKSPACE_FILES,
-                onChange = { updateWebDavConfig(webDavConfig.copy(items = it)) },
-            ) { item ->
-                when (item) {
-                    WebDavConfig.BackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
-                    WebDavConfig.BackupItem.FILES -> stringResource(R.string.backup_page_files)
-                    WebDavConfig.BackupItem.WORKSPACE_FILES -> stringResource(R.string.backup_page_workspace_files)
-                }
+        BackupContentOptions(
+            options = WebDavConfig.BackupItem.entries,
+            selected = webDavConfig.items,
+            workspaceOption = WebDavConfig.BackupItem.WORKSPACE_FILES,
+            onChange = { updateWebDavConfig(webDavConfig.copy(items = it)) },
+        ) { item ->
+            when (item) {
+                WebDavConfig.BackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
+                WebDavConfig.BackupItem.FILES -> stringResource(R.string.backup_page_files)
+                WebDavConfig.BackupItem.WORKSPACE_FILES -> stringResource(R.string.backup_page_workspace_files)
             }
         }
     }

@@ -1781,6 +1781,8 @@
   <string name="about_page_check_updates">检查更新</string>
   <string name="about_page_check_updates_desc">前往 RikkaPlus 的 GitHub 发布页查看版本和下载更新</string>
   <string name="assistant_page_local_tools_media_creation_desc">在聊天中使用媒体创作供应商生成图片和视频，支持参考素材、首尾帧与后台任务</string>
+  <string name="assistant_page_local_tools_media_creation_skip_approval">免审批执行</string>
+  <string name="assistant_page_local_tools_media_creation_skip_approval_desc">允许 AI 直接提交图片和视频创作任务。</string>
   <string name="chat_page_queue_more_and_reorder">更多选项；长按拖动调整顺序</string>
   <string name="workspace_shared_environment_title">共享 Linux 环境</string>
   <string name="workspace_shared_environment_desc">共享模式的本地工作区共用此 Linux 环境和系统工具，项目文件仍各自独立。独立工作区与 SSH 工作区使用各自的环境。</string>
@@ -1792,8 +1794,6 @@
   <string name="setting_mcp_management_settings_title">MCP 设置</string>
   <string name="setting_mcp_management_enabled_title">允许 AI 管理 MCP</string>
   <string name="setting_mcp_management_enabled_desc">允许 AI 查看、新增、编辑和删除 MCP 配置。默认每步都需审批，可在下方设置免审批。</string>
-  <string name="setting_mcp_management_skip_approval_title">免审批</string>
-  <string name="setting_mcp_management_skip_approval_desc">仅下方选中的管理操作可免审批，未选中的操作仍需审批。关闭后保留已选项目。</string>
   <string name="setting_mcp_management_exempt_operations_title">免审批操作</string>
   <string name="setting_mcp_management_operation_list">查看 MCP 配置</string>
   <string name="setting_mcp_management_operation_create">新增 MCP 服务</string>

@@ -232,7 +232,7 @@ class McpManagementToolsTest {
         val tools = createMcpManagementTools(store)
         McpManagementOperation.entries.forEach { exempt ->
             store.update {
-                it.copy(mcpManagementApproval = McpManagementApproval(skipApproval = true, exemptOperations = setOf(exempt.key)))
+                it.copy(mcpManagementApproval = McpManagementApproval().withExemption(exempt, true))
             }
             managementCalls().forEach { call ->
                 assertEquals(call.operation != exempt, tools.single { it.name == call.name }.needsApproval(call.arguments))
@@ -245,6 +245,15 @@ class McpManagementToolsTest {
         val persisted = disk.data.first().toSettings().mcpManagementApproval
         assertFalse(persisted.skipApproval)
         assertEquals(setOf(McpManagementOperation.DELETE.key), persisted.exemptOperations)
+
+        store.update { it.copy(mcpManagementApproval = it.mcpManagementApproval.withExemption(McpManagementOperation.LIST, true)) }
+        managementCalls().forEach { call ->
+            assertEquals(call.operation != McpManagementOperation.LIST, tools.single { it.name == call.name }.needsApproval(call.arguments))
+        }
+        assertEquals(setOf("list"), disk.data.first().toSettings().mcpManagementApproval.exemptOperations)
+
+        store.update { it.copy(mcpManagementApproval = it.mcpManagementApproval.withExemption(McpManagementOperation.LIST, false)) }
+        assertEquals(McpManagementApproval(), disk.data.first().toSettings().mcpManagementApproval)
     }
 
     @Test

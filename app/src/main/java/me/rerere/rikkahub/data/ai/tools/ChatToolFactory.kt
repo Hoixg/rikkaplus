@@ -78,7 +78,7 @@ class ChatToolFactory(
                 localTools.getTools(assistant.localTools, conversationId.toString(), assistant.workspaceId?.toString())
             )
             if (LocalToolOption.MediaCreation in assistant.localTools && ModelAbility.TOOL in model.abilities) {
-                addAll(chatMediaCreation.tools(conversationId, getMessages))
+                addAll(chatMediaCreation.tools(conversationId, assistant.id, getMessages))
             }
             addAll(createMcpManagementTools(settingsStore))
             automationRepository?.let { repository ->

@@ -100,9 +100,9 @@ Run the documented removal checks before committing an upstream merge.
 
 ## Backup and restore
 
-Keep local ZIP, WebDAV and S3 backup/restore. Backup content uses the shared full-width checkbox rows for
-chat records, files and workspace files. Allow labels to wrap and put workspace-only help under its own row;
-do not mix connected toggle buttons with a separate workspace button.
+Keep local ZIP, WebDAV and S3 backup/restore. Backup content uses a shared group of full-width switch rows for
+chat records, files and workspace files. Allow labels to wrap, put workspace-only help under its own row, and
+group local import and export actions separately from the backup content.
 Imports from other apps (ChatBox, Cherry Studio and DeepSeek), their dedicated parsers, UI and strings are removed;
 do not restore them during upstream merges.
 

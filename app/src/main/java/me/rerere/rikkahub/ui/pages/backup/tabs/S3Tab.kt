@@ -18,11 +18,11 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.s3ConnectionItems
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.pages.backup.BackupVM
+import me.rerere.rikkahub.ui.pages.backup.components.BackupContentOptions
 import me.rerere.rikkahub.ui.pages.backup.components.BackupFileInfo
 import me.rerere.rikkahub.ui.pages.backup.components.BackupFilesSheet
 import me.rerere.rikkahub.ui.pages.backup.components.RemoteBackupLayout
 import me.rerere.rikkahub.ui.pages.backup.components.RemoteBackupStatus
-import me.rerere.rikkahub.ui.pages.backup.components.backupContentItem
 
 @Composable
 fun S3Tab(
@@ -99,18 +99,16 @@ fun S3Tab(
             s3ConnectionItems(config = s3Config, onUpdate = ::updateS3Config)
         }
 
-        CardGroup {
-            backupContentItem(
-                options = S3Config.BackupItem.entries,
-                selected = s3Config.items,
-                workspaceOption = S3Config.BackupItem.WORKSPACE_FILES,
-                onChange = { updateS3Config(s3Config.copy(items = it)) },
-            ) { item ->
-                when (item) {
-                    S3Config.BackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
-                    S3Config.BackupItem.FILES -> stringResource(R.string.backup_page_files)
-                    S3Config.BackupItem.WORKSPACE_FILES -> stringResource(R.string.backup_page_workspace_files)
-                }
+        BackupContentOptions(
+            options = S3Config.BackupItem.entries,
+            selected = s3Config.items,
+            workspaceOption = S3Config.BackupItem.WORKSPACE_FILES,
+            onChange = { updateS3Config(s3Config.copy(items = it)) },
+        ) { item ->
+            when (item) {
+                S3Config.BackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
+                S3Config.BackupItem.FILES -> stringResource(R.string.backup_page_files)
+                S3Config.BackupItem.WORKSPACE_FILES -> stringResource(R.string.backup_page_workspace_files)
             }
         }
     }

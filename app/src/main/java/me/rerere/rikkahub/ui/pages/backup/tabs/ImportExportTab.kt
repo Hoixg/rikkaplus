@@ -34,7 +34,7 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.pages.backup.BackupVM
 import me.rerere.rikkahub.ui.pages.backup.components.BackupActionIcon
-import me.rerere.rikkahub.ui.pages.backup.components.backupContentItem
+import me.rerere.rikkahub.ui.pages.backup.components.BackupContentOptions
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -133,21 +133,19 @@ fun ImportExportTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        CardGroup(
-            title = { Text(stringResource(R.string.backup_page_local_backup_export)) },
-        ) {
-            backupContentItem(
-                options = WebDavConfig.BackupItem.entries,
-                selected = selectedBackupItems,
-                workspaceOption = WebDavConfig.BackupItem.WORKSPACE_FILES,
-                onChange = { vm.updateLocalBackupItems(it) },
-            ) { item ->
-                when (item) {
-                    WebDavConfig.BackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
-                    WebDavConfig.BackupItem.FILES -> stringResource(R.string.backup_page_files)
-                    WebDavConfig.BackupItem.WORKSPACE_FILES -> stringResource(R.string.backup_page_workspace_files)
-                }
+        BackupContentOptions(
+            options = WebDavConfig.BackupItem.entries,
+            selected = selectedBackupItems,
+            workspaceOption = WebDavConfig.BackupItem.WORKSPACE_FILES,
+            onChange = vm::updateLocalBackupItems,
+        ) { item ->
+            when (item) {
+                WebDavConfig.BackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
+                WebDavConfig.BackupItem.FILES -> stringResource(R.string.backup_page_files)
+                WebDavConfig.BackupItem.WORKSPACE_FILES -> stringResource(R.string.backup_page_workspace_files)
             }
+        }
+        CardGroup {
             item(
                 onClick = if (!isExporting) {
                     {

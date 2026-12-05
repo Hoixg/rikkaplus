@@ -18,12 +18,14 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.http.await
 import me.rerere.mediagen.provider.capabilities
 import me.rerere.rikkahub.data.ai.tools.local.ChatMediaReference
+import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.PreparedMediaRequest
 import me.rerere.rikkahub.data.ai.tools.local.awaitMediaCreationResult
 import me.rerere.rikkahub.data.ai.tools.local.collectChatMediaReferences
 import me.rerere.rikkahub.data.ai.tools.local.createMediaCreationTools
 import me.rerere.rikkahub.data.ai.tools.local.validatePreparedMediaRequest
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.files.MediaCreationFiles
 import me.rerere.rikkahub.data.model.MediaCreationAsset
 import me.rerere.rikkahub.data.model.MediaCreationAssetType
@@ -51,7 +53,7 @@ class ChatMediaCreation(
 ) {
     private val submitMutex = Mutex()
 
-    fun tools(conversationId: Uuid, getMessages: () -> List<UIMessage>): List<Tool> = createMediaCreationTools(
+    fun tools(conversationId: Uuid, assistantId: Uuid, getMessages: () -> List<UIMessage>): List<Tool> = createMediaCreationTools(
         getProviders = { settingsStore.settingsFlow.value.mediaGenerationProviders },
         getMessages = getMessages,
         submit = { submit(conversationId, it, getMessages) },
@@ -60,6 +62,11 @@ class ChatMediaCreation(
             record(conversationId, id)
             service.cancel(id)
             result(record(conversationId, id))
+        },
+        needsGenerationApproval = {
+            settingsStore.settingsFlow.value.getAssistantById(assistantId)?.let { assistant ->
+                !assistant.mediaCreationSkipApproval || LocalToolOption.MediaCreation !in assistant.localTools
+            } ?: true
         },
     )
 
