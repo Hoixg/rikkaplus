@@ -7,9 +7,10 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.longOrNull
 import me.rerere.ai.ui.ToolApprovalState
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_READ_PROMPT
+import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
-import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.utils.JsonInstant
 
 internal data class AutomationTaskPreview(
@@ -28,6 +29,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
     private val result = context.content as? JsonObject
     val action = args.getStringContent("action").orEmpty()
     val error = result.getStringContent("error")
+    val executionPromptBody = result.getStringContent("prompt").takeIf { action == AUTOMATION_READ_PROMPT }
     private val draft = context.tool.output.firstNotNullOfOrNull { it.metadata?.get("automation_draft") as? JsonObject }
     val isDraft = action == "set_enabled" || result.bool("draft") == true ||
         (draft != null && action in setOf("create", "update"))
@@ -68,6 +70,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         "cancel" -> "取消本次执行"
         "list" -> "查询任务列表"
         "get" -> "查看任务详情"
+        AUTOMATION_READ_PROMPT -> listOfNotNull("读取执行提示词", args.getStringContent("prompt_name")).joinToString(" · ")
         "history" -> "查看运行记录"
         "options" -> when {
             args.getStringContent("target_conversation_id") != null -> "选择用户消息"

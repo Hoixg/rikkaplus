@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,15 +21,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -71,6 +70,7 @@ import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.ui.components.ai.AssistantPickerSheet
 import me.rerere.rikkahub.ui.components.ai.ModelListSheet
 import me.rerere.rikkahub.ui.components.ai.rememberModelListState
+import me.rerere.rikkahub.ui.components.automation.AutomationExecutionPromptList
 import me.rerere.rikkahub.ui.components.automation.automationChoiceItem
 import me.rerere.rikkahub.ui.components.automation.modeLabel
 import me.rerere.rikkahub.ui.components.automation.taskModelLabel
@@ -82,7 +82,6 @@ import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.JsonInstant
-import me.rerere.rikkahub.utils.plus
 import org.koin.compose.koinInject
 
 private enum class TaskPicker { ASSISTANT, CONVERSATION, MESSAGE, TRIGGER_TASKS }
@@ -143,6 +142,7 @@ fun AutomationEditorPage(taskId: String?) {
     }
     val hasActiveRun = taskId != null && runs.any { it.taskId == taskId }
     var section by rememberSaveable(taskId) { mutableStateOf(EditorSection.CONTENT) }
+    var editingPromptIndex by rememberSaveable(taskId) { mutableStateOf<Int?>(null) }
     val sectionState = rememberSaveableStateHolder()
 
     fun save(value: TaskDefinition) {
@@ -152,7 +152,7 @@ fun AutomationEditorPage(taskId: String?) {
         val validationError = runCatching { value.validate() }.exceptionOrNull()
         if (validationError != null || scheduleError != null) {
             section = when {
-                value.name.isBlank() || (value.mode != TaskMode.REGENERATE && value.prompt.isBlank()) -> EditorSection.CONTENT
+                runCatching { value.validateContent() }.isFailure -> EditorSection.CONTENT
                 scheduleError != null -> EditorSection.SCHEDULE
                 else -> EditorSection.EXECUTION
             }
@@ -187,31 +187,41 @@ fun AutomationEditorPage(taskId: String?) {
                     actions = { AutomationBackgroundButton() },
                     colors = CustomColors.topBarColors,
                 )
-                if (current != null) SecondaryTabRow(
-                    selectedTabIndex = section.ordinal,
-                    containerColor = CustomColors.topBarColors.containerColor,
-                ) {
-                    EditorSection.entries.forEach { tab ->
-                        Tab(selected = section == tab, onClick = { section = tab }, text = { Text(tab.label) })
-                    }
+                if (current != null) ConnectedChoiceButtons(
+                    options = EditorSection.entries,
+                    selected = section,
+                    onSelect = { section = it },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                ) { tab, selected ->
+                    ConnectedChoiceLabel(tab.label, selected)
                 }
             }
         },
-        bottomBar = { Surface(tonalElevation = 3.dp) {
-            Button(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-                enabled = current != null && !saving,
-                onClick = { current?.let(::save) },
-            ) { Text(if (saving) "正在保存…" else if (taskId != null) "保存修改" else if (!enabled) "保存为停用任务" else "创建任务") }
-        } },
+        bottomBar = {
+            Surface(color = CustomColors.topBarColors.containerColor) {
+                Button(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                    enabled = current != null && !saving,
+                    onClick = { current?.let(::save) },
+                ) {
+                    Text(when {
+                        saving -> "正在保存…"
+                        taskId != null -> "保存修改"
+                        !enabled -> "保存为停用任务"
+                        else -> "创建任务"
+                    })
+                }
+            }
+        },
         containerColor = CustomColors.topBarColors.containerColor,
     ) { padding ->
         if (current == null) Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
             if (missing) Text("任务已删除") else CircularProgressIndicator()
         } else sectionState.SaveableStateProvider(section.name) {
             LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(16.dp, 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (hasActiveRun) item {
                     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -219,16 +229,23 @@ fun AutomationEditorPage(taskId: String?) {
                     }
                 }
                 when (section) {
-                    EditorSection.CONTENT -> item {
-                        CardGroup {
-                            formItem {
-                                OutlinedTextField(value = current.name, onValueChange = { change(current.copy(name = it)) },
-                                    label = { Text("任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            }
-                            if (current.mode != TaskMode.REGENERATE) formItem {
-                                OutlinedTextField(value = current.prompt, onValueChange = { change(current.copy(prompt = it)) },
-                                    label = { Text("执行提示词") }, minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
-                            } else automationChoiceItem("执行内容", "使用「执行设置」中选定的消息") { section = EditorSection.EXECUTION }
+                    EditorSection.CONTENT -> {
+                        item {
+                            AutomationTaskContentFields(
+                                definition = current,
+                                onChange = ::change,
+                                onChooseMessage = { section = EditorSection.EXECUTION },
+                            )
+                        }
+                        item {
+                            AutomationExecutionPromptList(
+                                prompts = current.executionPrompts,
+                                onEdit = { editingPromptIndex = it },
+                                onDelete = { index ->
+                                    val remaining = current.executionPrompts.filterIndexed { position, _ -> position != index }
+                                    change(current.copy(executionPrompts = remaining))
+                                },
+                            )
                         }
                     }
                     EditorSection.SCHEDULE -> item {
@@ -306,6 +323,14 @@ fun AutomationEditorPage(taskId: String?) {
         }
     }
     if (current != null) {
+        editingPromptIndex?.let { index ->
+            AutomationExecutionPromptSheet(
+                index = index,
+                prompts = current.executionPrompts,
+                onChange = { change(current.copy(executionPrompts = it)) },
+                onDismiss = { editingPromptIndex = null },
+            )
+        }
         ModelListSheet(modelPicker) { change(current.copy(modelId = it.id.toString())) }
         if (picker == TaskPicker.ASSISTANT) (assistant ?: settings.assistants.firstOrNull())?.let { AssistantPickerSheet(settings, it, onAssistantSelected = { selected ->
             val assistantId = selected.id.toString()
@@ -332,6 +357,47 @@ fun AutomationEditorPage(taskId: String?) {
         }
     }
     AutomationError(error) { error = null }
+}
+
+@Composable
+private fun AutomationTaskContentFields(
+    definition: TaskDefinition,
+    onChange: (TaskDefinition) -> Unit,
+    onChooseMessage: () -> Unit,
+) {
+    val showsInstructions = definition.mode != TaskMode.REGENERATE || definition.executionPrompts.isNotEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.largeIncreased,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column {
+                AutomationWritingField(
+                    value = definition.name,
+                    onValueChange = { onChange(definition.copy(name = it)) },
+                    label = "任务名称",
+                    singleLine = true,
+                )
+                if (showsInstructions) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    AutomationWritingField(
+                        value = definition.prompt,
+                        onValueChange = { onChange(definition.copy(prompt = it)) },
+                        label = "任务说明",
+                        placeholder = if (definition.executionPrompts.isEmpty()) {
+                            "写下任务要做什么"
+                        } else {
+                            "写下任务目标，以及何时读取哪条执行提示词"
+                        },
+                    )
+                }
+            }
+        }
+        if (!showsInstructions) CardGroup {
+            automationChoiceItem("执行内容", "使用「执行设置」中选定的消息", onClick = onChooseMessage)
+        }
+    }
 }
 
 @Composable

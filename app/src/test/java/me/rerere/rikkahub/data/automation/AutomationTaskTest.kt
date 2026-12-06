@@ -16,6 +16,24 @@ class AutomationTaskTest {
     private val task =
         AutomationTask("task-id", definition.assistantId, definition, true, "old-revision", 1_801_000, 1000, 1000)
 
+    @Test fun `single prompts and named prompts use the existing definition format`() {
+        val saved = AutomationConverters.decodeDefinition("""{"prompt":"旧任务说明"}""")
+        assertEquals("旧任务说明", saved.prompt)
+        assertTrue(saved.executionPrompts.isEmpty())
+
+        val named = definition.copy(executionPrompts = listOf(
+            TaskExecutionPrompt("早间检查", "检查当天的运行结果"),
+            TaskExecutionPrompt("异常补跑", "仅在结果异常时补跑"),
+        ))
+        named.validate()
+        assertEquals(named, AutomationConverters.decodeDefinition(AutomationConverters.encodeDefinition(named)))
+        assertTrue(runCatching { named.copy(prompt = "").validateContent() }.isFailure)
+        assertTrue(runCatching {
+            named.copy(executionPrompts = listOf(TaskExecutionPrompt(" Report ", "A"), TaskExecutionPrompt("report", "B")))
+                .validateContent()
+        }.isFailure)
+    }
+
     @Test fun `triggered task cannot chain even if its saved setting allows it`() {
         val sourceTask = task.copy(definition = definition.copy(allowedTriggerTaskIds = setOf("fallback")))
         val parent = AutomationRun("run-id", sourceTask.id, sourceTask.definition, 1000, false, RunState.RUNNING)

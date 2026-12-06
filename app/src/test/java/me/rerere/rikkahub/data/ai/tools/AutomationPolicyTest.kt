@@ -29,6 +29,13 @@ class AutomationPolicyTest {
         assertTrue(runCatching { requireAutomationAction("unknown", null) }.isFailure)
     }
 
+    @Test fun `reading named prompts requires a scheduled run with named prompts`() {
+        assertFalse(AUTOMATION_READ_PROMPT in automationActionsFor(null, hasExecutionPrompts = true))
+        assertFalse(AUTOMATION_READ_PROMPT in automationActionsFor(emptySet()))
+        assertTrue(AUTOMATION_READ_PROMPT in automationActionsFor(emptySet(), hasExecutionPrompts = true))
+        assertFalse(automationNeedsApproval(AUTOMATION_READ_PROMPT, emptySet()))
+    }
+
     @Test fun `scheduled execution can only trigger individual selected tasks`() {
         val targets = setOf("fallback-b", "fallback-c", "fallback-d")
         assertEquals(automationReadActions + "run", automationActionsFor(targets))

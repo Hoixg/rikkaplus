@@ -10,7 +10,8 @@ internal data class AutomationTaskChange(val field: String, val additions: Int, 
 
 private const val PREVIEW_LINES_PER_SIDE = 3
 private const val PREVIEW_LINE_LENGTH = 240
-internal const val AUTOMATION_PROMPT_FIELD = "执行提示词"
+internal const val AUTOMATION_PROMPT_FIELD = "任务说明"
+internal const val AUTOMATION_EXECUTION_PROMPT_PREFIX = "执行提示词 · "
 
 internal fun automationTaskChanges(
     before: AutomationTask,
@@ -55,4 +56,5 @@ private fun TaskDefinition.fields(enabled: Boolean, modelLabel: (String) -> Stri
     put("执行结果通知", if (notify) "开启" else "关闭")
     put("执行前清空聊天记录", if (resetContextBeforeRun) "是" else "否")
     prompt.takeIf { it.isNotEmpty() }?.let { put(AUTOMATION_PROMPT_FIELD, it) }
+    executionPrompts.forEach { put(AUTOMATION_EXECUTION_PROMPT_PREFIX + it.name, it.prompt) }
 }

@@ -11,6 +11,7 @@ import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.AutomationTask
 import me.rerere.rikkahub.data.automation.ScheduleKind
 import me.rerere.rikkahub.data.automation.TaskDefinition
+import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskSchedule
 import me.rerere.rikkahub.utils.JsonInstant
@@ -60,6 +61,42 @@ class AutomationToolEditingTest {
     @Test fun `renaming or replacing a prompt preserves every omitted field`() {
         assertEquals(definition.copy(name = "日报"), edit("""{"definition":{"name":"日报"}}"""))
         assertEquals(definition.copy(prompt = "新要求"), edit("""{"definition":{"prompt":"新要求"}}"""))
+    }
+
+    @Test fun `a run sees names and reads one body from its frozen definition`() {
+        val saved = definition.copy(executionPrompts = listOf(
+            TaskExecutionPrompt("检查", "只查看当天结果"),
+            TaskExecutionPrompt("补跑", "执行失败项目"),
+        ))
+        val run = AutomationRun("run", taskId, saved, 1000, true)
+        val instructions = automationPromptInstructions(run.definition)
+        assertTrue(instructions.contains("检查") && instructions.contains("补跑"))
+        assertFalse(instructions.contains("只查看当天结果") || instructions.contains("执行失败项目"))
+        assertEquals(
+            saved.copy(executionPrompts = emptyList()),
+            JsonInstant.decodeFromJsonElement<TaskDefinition>(automationDefinitionForQuery(saved, scheduled = true)),
+        )
+        val response = readAutomationPrompt(run.definition, " 检查 ")
+        assertEquals(JsonPrimitive("只查看当天结果"), response["prompt"])
+        assertFalse(response.toString().contains("执行失败项目"))
+        assertTrue(runCatching { readAutomationPrompt(run.definition, "别的任务提示词") }.isFailure)
+        assertTrue(automationPromptInstructions(saved.copy(mode = TaskMode.REGENERATE)).contains(saved.prompt))
+    }
+
+    @Test fun `edits to a named prompt preserve the other prompts and show its own approval diff`() {
+        val saved = definition.copy(executionPrompts = listOf(
+            TaskExecutionPrompt("检查", "查看日志"),
+            TaskExecutionPrompt("补跑", "执行失败任务"),
+        ))
+        val prepared = prepare("update", """
+            {"prompt_edits":[{"prompt_name":"检查","old_text":"日志","new_text":"结果"}]}
+        """.trimIndent(), task.copy(definition = saved))
+        val updated = JsonInstant.decodeFromJsonElement<TaskDefinition>(prepared.getValue("definition"))
+        assertEquals(saved.prompt, updated.prompt)
+        assertEquals(listOf(TaskExecutionPrompt("检查", "查看结果"), saved.executionPrompts.last()), updated.executionPrompts)
+        assertEquals("执行提示词 · 检查", changes(prepared).single().field)
+        assertEquals(saved.copy(name = "改名"), edit("""{"definition":{"name":"改名"}}""", saved))
+        assertEquals(emptyList<TaskExecutionPrompt>(), edit("""{"definition":{"executionPrompts":[]}}""", saved).executionPrompts)
     }
 
     @Test fun `AI edits cannot change the selected trigger targets`() {
@@ -186,7 +223,7 @@ class AutomationToolEditingTest {
         assertEquals("update", prepared.getValue("action").jsonPrimitive.content)
         assertEquals(before.revision, prepared.getValue("revision").jsonPrimitive.content)
         assertEquals("false", prepared.getValue("enabled").jsonPrimitive.content)
-        assertEquals(listOf("任务名称", "时间安排", "任务启停", "执行提示词"), changes(prepared).map { it.field })
+        assertEquals(listOf("任务名称", "时间安排", "任务启停", "任务说明"), changes(prepared).map { it.field })
         assertTrue("prompt_edits" !in prepared)
         assertEquals("1\n2\n3", before.definition.prompt)
         assertTrue(before.enabled)
@@ -218,7 +255,7 @@ class AutomationToolEditingTest {
         val new = (1..8).joinToString("\n") { "新行$it" }
         val before = task.copy(definition = definition.copy(prompt = "不变\n$old"))
         val change = automationTaskChanges(before, before.definition.copy(prompt = "不变\n$new")).single()
-        assertEquals("执行提示词", change.field)
+        assertEquals("任务说明", change.field)
         assertEquals(8, change.additions)
         assertEquals(8, change.deletions)
         assertEquals(listOf("-原行1", "-原行2", "-原行3", "+新行1", "+新行2", "+新行3"), change.preview.lines().drop(2))

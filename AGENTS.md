@@ -146,6 +146,8 @@ the assistant or conversation default.
 Compression shares the session job slot with generation; queued messages and scheduled executions must wait for it to finish.
 AI task updates accept only changed definition fields, including partial schedule fields, and retain omitted values.
 Apply multiple prompt edits in order in one `update` with `prompt_edits`, reusing the workspace's `replaceText`.
+Keep base instructions and named execution prompts in the same definition and run snapshots. Give the agent prompt
+names at runtime and return a single named body from the active snapshot through the scheduled task tool.
 Create, update, delete and run each use one final operation. Read the latest per-action approval exemptions
 from Settings/DataStore. Freeze the prepared definition and changed fields before applying the normal approval policy,
 then recheck task ownership and revision at execution through the existing repository.

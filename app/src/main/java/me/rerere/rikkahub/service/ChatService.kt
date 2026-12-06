@@ -442,6 +442,9 @@ class ChatService(
                     val currentSettings = settingsStore.awaitLoaded()
                     val model = definition.modelId?.let { currentSettings.findModelById(Uuid.parse(it)) ?: error("任务指定的模型已删除") }
                         ?: currentSettings.getChatModelOf(session.state.value) ?: error("未选择执行模型")
+                    require(definition.executionPrompts.isEmpty() || ModelAbility.TOOL in model.abilities) {
+                        "执行提示词需要支持工具调用的模型"
+                    }
                     val modelLabel = listOfNotNull(model.displayName.ifBlank { model.modelId }, model.findProvider(currentSettings.providers)?.name).joinToString(" · ")
                     if (!repository.bind(run.id, id.toString(), model.id.toString(), modelLabel)) return@launchGenerationJob
                     if (definition.mode == TaskMode.FOLLOW_UP) definition.validateTarget(session.state.value)

@@ -34,7 +34,9 @@ import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_EXECUTION_PROMPT_PREFIX
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_PROMPT_FIELD
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_READ_PROMPT
 import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.ui.components.automation.AutomationDefinitionDetails
 import me.rerere.rikkahub.ui.components.automation.AutomationRunContent
@@ -50,7 +52,7 @@ import me.rerere.ui.richtext.DiffView
 object AutomationToolUI : ToolUIRenderer {
     override val toolName = "scheduled_task"
     override fun icon(context: ToolUIContext) = when (context.arguments.getStringContent("action")) {
-        "list", "get", "options" -> HugeIcons.Search01
+        "list", "get", "options", AUTOMATION_READ_PROMPT -> HugeIcons.Search01
         "history" -> HugeIcons.Clock01
         "create" -> HugeIcons.Add01
         "update", "set_enabled" -> HugeIcons.FileEdit
@@ -150,6 +152,7 @@ object AutomationToolUI : ToolUIRenderer {
                 }
             }
             data.error?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
+            data.executionPromptBody?.let { body -> item { Text(body, style = MaterialTheme.typography.bodyMedium) } }
             items(data.tasks) { task ->
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) { TaskPreview(task, compact = false) }
@@ -200,7 +203,7 @@ private fun TaskChangeDetail(change: AutomationTaskChange) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(change.field, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-            if (change.field == AUTOMATION_PROMPT_FIELD) {
+            if (change.field == AUTOMATION_PROMPT_FIELD || change.field.startsWith(AUTOMATION_EXECUTION_PROMPT_PREFIX)) {
                 if (change.additions > 0) Text("+${change.additions}", style = MaterialTheme.typography.labelSmall, color = DiffAddedColor)
                 if (change.deletions > 0) Text("−${change.deletions}", style = MaterialTheme.typography.labelSmall, color = DiffRemovedColor)
             }

@@ -128,6 +128,18 @@ data class TaskSchedule(
 }
 
 @Serializable
+data class TaskExecutionPrompt(val name: String, val prompt: String) {
+    internal val nameKey: String get() = name.trim().lowercase()
+
+    internal fun matchesName(value: String): Boolean = nameKey == value.trim().lowercase()
+}
+
+internal fun List<TaskExecutionPrompt>.validateExecutionPrompts() {
+    require(all { it.name.isNotBlank() && it.prompt.isNotBlank() }) { "请填写每条执行提示词的名称和内容" }
+    require(distinctBy(TaskExecutionPrompt::nameKey).size == size) { "执行提示词名称不能重复" }
+}
+
+@Serializable
 data class TaskDefinition(
     val name: String = "",
     val prompt: String = "",
@@ -140,18 +152,26 @@ data class TaskDefinition(
     val notify: Boolean = true,
     val resetContextBeforeRun: Boolean = false,
     val allowedTriggerTaskIds: Set<String> = emptySet(),
+    val executionPrompts: List<TaskExecutionPrompt> = emptyList(),
 ) {
     fun validate() {
-        require(name.isNotBlank()) { "请输入任务名称" }
+        validateContent()
         Uuid.parse(assistantId)
         modelId?.let(Uuid::parse)
-        require(mode == TaskMode.REGENERATE || prompt.isNotBlank()) { "请输入任务提示词" }
         require(mode == TaskMode.NEW_CHAT || conversationId != null) { "请选择目标聊天" }
         require(mode != TaskMode.REGENERATE || userMessageId != null) { "请选择要重新生成的用户消息" }
         require(!resetContextBeforeRun || mode == TaskMode.FOLLOW_UP) { "只有继续聊天任务支持执行前清空上下文和记录" }
         conversationId?.let(Uuid::parse)
         userMessageId?.let(Uuid::parse)
         schedule.validate()
+    }
+
+    internal fun validateContent() {
+        require(name.isNotBlank()) { "请输入任务名称" }
+        require((mode == TaskMode.REGENERATE && executionPrompts.isEmpty()) || prompt.isNotBlank()) {
+            "请填写任务说明"
+        }
+        executionPrompts.validateExecutionPrompts()
     }
 
     /** Called once after reserving a follow-up run; approval continuations keep this run's messages. */
