@@ -127,8 +127,6 @@
   <string name="assistant_page_tab_prompt">Подсказки</string>
   <string name="assistant_page_tab_request">Пользовательский запрос</string>
   <string name="assistant_page_tags">Теги</string>
-  <string name="assistant_page_temperature">Температура</string>
-  <string name="assistant_page_temperature_warning">Обычно 1. Для моделей рассуждения изменение не рекомендуется.</string>
   <string name="assistant_page_template_preview">Предпросмотр:</string>
   <string name="assistant_page_template_variable_date">Дата</string>
   <string name="assistant_page_template_variable_message">Содержимое</string>
@@ -139,9 +137,6 @@
   <string name="assistant_page_time_reminder">Напоминание о времени</string>
   <string name="assistant_page_time_reminder_desc">Автоматически добавлять напоминания о времени перед сообщениями с большими интервалами, чтобы помочь ИИ понимать паузы в разговоре</string>
   <string name="assistant_page_title">Настройки ассистента</string>
-  <string name="assistant_page_top_p">Top P</string>
-  <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">Пожалуйста, не изменяйте это значение, если не уверены в своих действиях</string>
   <string name="assistant_page_use_assistant_avatar">Использовать аватар ассистента</string>
   <string name="assistant_page_use_assistant_avatar_desc">Использовать аватар и имя ассистента вместо аватара и имени модели в чатах</string>
   <string name="audio">Аудио</string>

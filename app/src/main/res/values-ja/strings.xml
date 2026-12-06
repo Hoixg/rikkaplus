@@ -127,8 +127,6 @@
   <string name="assistant_page_tab_prompt">プロンプト</string>
   <string name="assistant_page_tab_request">カスタムリクエスト</string>
   <string name="assistant_page_tags">タグ</string>
-  <string name="assistant_page_temperature">温度</string>
-  <string name="assistant_page_temperature_warning">通常は 1 です。推論モデルでは変更を推奨しません。</string>
   <string name="assistant_page_template_preview">プレビュー:</string>
   <string name="assistant_page_template_variable_date">日付</string>
   <string name="assistant_page_template_variable_message">内容</string>
@@ -139,9 +137,6 @@
   <string name="assistant_page_time_reminder">時間リマインダー</string>
   <string name="assistant_page_time_reminder_desc">会話の間隔が大きいメッセージの前に自動で時刻リマインダーを挿入し、AIが会話の間隔を理解しやすくします</string>
   <string name="assistant_page_title">アシスタント設定</string>
-  <string name="assistant_page_top_p">Top P</string>
-  <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">何をしているのか理解している場合を除き、この値を変更しないでください</string>
   <string name="assistant_page_use_assistant_avatar">アシスタントアバターを使用</string>
   <string name="assistant_page_use_assistant_avatar_desc">チャットでモデルアバターと名前ではなくアシスタントアバターと名前を使用</string>
   <string name="audio">音声</string>

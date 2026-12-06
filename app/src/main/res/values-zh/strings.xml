@@ -127,8 +127,6 @@
   <string name="assistant_page_tab_prompt">提示词</string>
   <string name="assistant_page_tab_request">自定义请求</string>
   <string name="assistant_page_tags">标签</string>
-  <string name="assistant_page_temperature">温度</string>
-  <string name="assistant_page_temperature_warning">通常为 1。对于推理模型不建议修改。</string>
   <string name="assistant_page_template_preview">预览:</string>
   <string name="assistant_page_template_variable_date">日期</string>
   <string name="assistant_page_template_variable_message">内容</string>
@@ -139,9 +137,6 @@
   <string name="assistant_page_time_reminder">时间提醒</string>
   <string name="assistant_page_time_reminder_desc">在间隔较大的消息前自动插入时间提醒，帮助 AI 理解对话间隔</string>
   <string name="assistant_page_title">助手设置</string>
-  <string name="assistant_page_top_p">Top P</string>
-  <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">请不要修改此值, 除非你知道自己在做什么</string>
   <string name="assistant_page_use_assistant_avatar">使用助手头像</string>
   <string name="assistant_page_use_assistant_avatar_desc">在聊天中使用助手头像和名字而不是模型头像和名字</string>
   <string name="audio">音频</string>

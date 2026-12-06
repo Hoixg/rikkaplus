@@ -4,6 +4,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
@@ -19,6 +21,7 @@ import me.rerere.rikkahub.data.model.Tag
 import me.rerere.rikkahub.data.model.TermuxConfig
 import me.rerere.rikkahub.data.sync.s3.S3Config
 import me.rerere.rikkahub.ui.theme.CustomTheme
+import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.search.SearchCommonOptions
 import me.rerere.search.SearchServiceOptions
 import me.rerere.tts.provider.TTSProviderSetting
@@ -43,6 +46,33 @@ class SettingsFieldsTest {
 
         val saved = mutablePreferencesOf().apply { putSettings(settings) }
         assertEquals(settings.assistants, saved.toSettings().assistants)
+    }
+
+    @Test
+    fun `existing assistants load without their old sampling parameters`() {
+        val preferences = mutablePreferencesOf(
+            SettingsStore.ASSISTANTS to """
+                [{
+                    "id": "00000000-0000-0000-0000-000000000011",
+                    "name": "existing assistant",
+                    "systemPrompt": "keep this prompt",
+                    "temperature": 0.7,
+                    "topP": 0.9
+                }]
+            """.trimIndent(),
+        )
+
+        val settings = preferences.toSettings()
+        val assistant = settings.assistants.single()
+        assertEquals(id(11), assistant.id)
+        assertEquals("existing assistant", assistant.name)
+        assertEquals("keep this prompt", assistant.systemPrompt)
+
+        val saved = mutablePreferencesOf().apply { putSettings(settings) }
+        val savedAssistant = JsonInstant.parseToJsonElement(checkNotNull(saved[SettingsStore.ASSISTANTS]))
+            .jsonArray.single().jsonObject
+        assertFalse("temperature" in savedAssistant)
+        assertFalse("topP" in savedAssistant)
     }
 
     @OptIn(ExperimentalSerializationApi::class)

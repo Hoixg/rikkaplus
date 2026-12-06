@@ -134,7 +134,6 @@
   <string name="assistant_page_time_reminder">การแจ้งเตือนเวลา</string>
   <string name="assistant_page_time_reminder_desc">แทรกการแจ้งเตือนเวลาอัตโนมัติก่อนข้อความที่มีช่วงเวลาห่างกันมาก เพื่อช่วยให้ AI เข้าใจช่วงเวลาของบทสนทนา</string>
   <string name="assistant_page_title">การตั้งค่าผู้ช่วย</string>
-  <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_chat_background">พื้นหลังแชท</string>
   <string name="assistant_page_chat_background_desc">ตั้งค่าภาพพื้นหลังสำหรับหน้าแชทของผู้ช่วย</string>
   <string name="assistant_page_chat_model">โมเดลแชท</string>
@@ -185,8 +184,6 @@
   <string name="chat_message_tool_ask_questions">ถาม %d คำถาม</string>
   <string name="chat_message_tool_call_generic">เรียกใช้เครื่องมือ %1$s</string>
   <string name="chat_message_tool_call_label">เรียกใช้เครื่องมือ %1$s</string>
-  <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">โปรดอย่าแก้ไขค่านี้ เว้นแต่คุณจะรู้ว่ากำลังทำอะไรอยู่</string>
   <string name="assistant_page_use_assistant_avatar">ใช้อวตารผู้ช่วย</string>
   <string name="assistant_page_use_assistant_avatar_desc">ใช้อวตารและชื่อผู้ช่วยแทนอวตารและชื่อโมเดลในการแชท</string>
   <string name="audio">เสียง</string>
@@ -212,8 +209,6 @@
   <string name="assistant_page_tab_prompt">พรอมต์</string>
   <string name="assistant_page_tab_request">คำขอกำหนดเอง</string>
   <string name="assistant_page_tags">แท็ก</string>
-  <string name="assistant_page_temperature">Temperature</string>
-  <string name="assistant_page_temperature_warning">โดยปกติคือ 1 ไม่แนะนำให้เปลี่ยนสำหรับโมเดลการให้เหตุผล</string>
   <string name="assistant_page_template_preview">ดูตัวอย่าง:</string>
   <string name="chat_message_tool_edit_memory">อัปเดตความจำแล้ว</string>
   <string name="chat_message_tool_get_time">ดูข้อมูลเวลา</string>

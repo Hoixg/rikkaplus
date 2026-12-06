@@ -292,8 +292,6 @@ class ChatRequestFactory(
         ).expandNotices()
         val params = TextGenerationParams(
             model = turn.model,
-            temperature = assistant.temperature,
-            topP = assistant.topP,
             maxTokens = assistant.maxTokens,
             tools = turn.tools,
             reasoningLevel = assistant.reasoningLevel,

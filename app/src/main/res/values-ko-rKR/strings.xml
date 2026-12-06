@@ -127,8 +127,6 @@
   <string name="assistant_page_tab_prompt">프롬프트</string>
   <string name="assistant_page_tab_request">사용자 요청</string>
   <string name="assistant_page_tags">태그</string>
-  <string name="assistant_page_temperature">온도</string>
-  <string name="assistant_page_temperature_warning">일반적으로 1입니다. 추론 모델에서는 변경을 권장하지 않습니다.</string>
   <string name="assistant_page_template_preview">미리보기:</string>
   <string name="assistant_page_template_variable_date">날짜</string>
   <string name="assistant_page_template_variable_message">내용</string>
@@ -139,9 +137,6 @@
   <string name="assistant_page_time_reminder">시간 알림</string>
   <string name="assistant_page_time_reminder_desc">시간 간격이 큰 메시지 앞에 자동으로 시간 알림을 삽입하여 AI가 대화 간격을 이해할 수 있도록 도와줍니다</string>
   <string name="assistant_page_title">어시스턴트 설정</string>
-  <string name="assistant_page_top_p">Top P</string>
-  <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">무엇을 하는지 아닌 이상 이 값을 수정하지 마세요</string>
   <string name="assistant_page_use_assistant_avatar">어시스턴트 아바타 사용</string>
   <string name="assistant_page_use_assistant_avatar_desc">채팅에서 어시스턴트 아바타 및 이름을 모델의 것 대신 사용</string>
   <string name="audio">오디오</string>

@@ -141,8 +141,6 @@
   <string name="assistant_page_tab_prompt">المطالبات</string>
   <string name="assistant_page_tab_request">طلب مخصص</string>
   <string name="assistant_page_tags">الوسوم</string>
-  <string name="assistant_page_temperature">درجة الحرارة</string>
-  <string name="assistant_page_temperature_warning">عادةً ما تكون 1. لا يُنصح بتغييرها لنماذج الاستدلال.</string>
   <string name="assistant_page_template_preview">معاينة:</string>
   <string name="assistant_page_template_variable_date">التاريخ</string>
   <string name="assistant_page_template_variable_message">المحتوى</string>
@@ -158,9 +156,6 @@
   <string name="assistant_page_time_reminder_interval_label">الفاصل (بالدقائق)</string>
   <string name="assistant_page_time_reminder_interval_value">%1$d دقيقة</string>
   <string name="assistant_page_title">إعدادات المساعد</string>
-  <string name="assistant_page_top_p">Top P</string>
-  <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">الرجاء عدم تعديل هذه القيمة إلا إذا كنت تعرف ما تفعله</string>
   <string name="assistant_page_use_assistant_avatar">استخدام الصورة الرمزية للمساعد</string>
   <string name="assistant_page_use_assistant_avatar_desc">استخدم صورة واسم المساعد بدلاً من صورة واسم النموذج في المحادثات</string>
   <string name="assistant_page_workspace">مساحة العمل</string>

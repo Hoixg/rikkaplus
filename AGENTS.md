@@ -172,7 +172,7 @@ schedule editing and history presentation separate.
 ## Concepts
 
 - **Assistant**: An assistant configuration with system prompts, model parameters, and conversation isolation. Each
-  assistant maintains its own settings including temperature, context size, custom headers, tools, memory options, regex
+  assistant maintains its own settings including context size, custom headers, tools, memory options, regex
   transformations, and prompt injections (mode/lorebook). Assistants provide isolated chat environments with specific
   behaviors and capabilities. (app/src/main/java/me/rerere/rikkahub/data/model/Assistant.kt)
 

@@ -118,8 +118,6 @@
   <string name="assistant_page_regex_title">Nachrichten-Regexes</string>
   <string name="assistant_page_regex_visual_only">Nur visuell (wirkt sich nur auf die Anzeige aus, nicht auf die tatsächliche Nachricht)</string>
   <string name="assistant_page_remove">Entfernen</string>
-  <string name="assistant_page_top_p_value">Top P: %s</string>
-  <string name="assistant_page_top_p_warning">Ändere diesen Wert nur, wenn du weißt, was du tust</string>
   <string name="assistant_page_use_assistant_avatar">Assistenten-Avatar verwenden</string>
   <string name="assistant_page_use_assistant_avatar_desc">Verwende in Chats den Avatar und Namen des Assistenten anstelle des Modell-Avatars und -Namens</string>
   <string name="audio">Audio</string>
@@ -137,7 +135,6 @@
   <string name="assistant_page_time_reminder">Zeiterinnerung</string>
   <string name="assistant_page_time_reminder_desc">Fügt automatisch Zeiterinnerungen vor Nachrichten mit großen Zeitabständen ein, damit die KI Gesprächsintervalle versteht</string>
   <string name="assistant_page_title">Assistenten-Einstellungen</string>
-  <string name="assistant_page_top_p">Top P</string>
   <string name="backup_page_path">Pfad</string>
   <string name="backup_page_reminder">Erinnerung</string>
   <string name="backup_page_reminder_dismiss">Verwerfen</string>
@@ -172,8 +169,6 @@
   <string name="assistant_page_tab_prompt">Prompts</string>
   <string name="assistant_page_tab_request">Benutzerdefinierte Anfrage</string>
   <string name="assistant_page_tags">Tags</string>
-  <string name="assistant_page_temperature">Temperatur</string>
-  <string name="assistant_page_temperature_warning">Üblicherweise 1. Für Reasoning-Modelle wird keine Änderung empfohlen.</string>
   <string name="assistant_page_template_preview">Vorschau:</string>
   <string name="backup_page_s3_backup_files">S3-Backup-Dateien</string>
   <string name="backup_page_s3_bucket">Bucket</string>
