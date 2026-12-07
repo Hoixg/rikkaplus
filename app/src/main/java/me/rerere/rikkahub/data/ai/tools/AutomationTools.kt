@@ -78,7 +78,7 @@ suspend fun createAutomationTools(
         scheduledTargets == null -> "Run a saved task only when the user asks to execute it now."
         scheduledTargets.isNotEmpty() ->
             "This scheduled run may use run only for tasks the user selected. Find them with list and use only IDs marked can_run=true, when the saved instructions call for it. The triggered run cannot trigger other tasks."
-        else -> "This scheduled run can only query tasks."
+        else -> "This scheduled run may query saved tasks."
     }
     return listOf(Tool(
         name = "scheduled_task",
@@ -93,9 +93,13 @@ suspend fun createAutomationTools(
             Set include_models=true only when selecting an explicit model override. Set include_conversations=true only when selecting another target chat for FOLLOW_UP/REGENERATE. Neither list is loaded by default.
             With target_conversation_id, options returns that chat's selected-branch user message IDs for REGENERATE. For a task targeting this chat, use current_conversation_id without enumerating chats.
             create: use a fresh id from options, definition, enabled (default true). update: use id and revision from list/get, then send all changed fields together. Omitted fields, including nested schedule fields and enabled, keep their saved values. Change the enabled state using update. Check the result before saying the change succeeded.
+            Keep definition.prompt (task overview) brief: state the goal and which named execution prompts to read and when.
+            Put detailed steps, tool instructions, constraints, fallbacks and output rules in executionPrompts[].prompt. Use a named prompt even for a single detailed procedure, and separate procedures that can be selected independently. Preserve the user's requirements without repeating the details in the overview. Short standalone tasks can still use definition.prompt alone.
+            Example: overview "Read Check to verify today's result. If it failed, read Retry." Put the check steps and success criteria in Check, and the retry steps and limits in Retry.
+            When updating a task with named prompts, edit the affected named prompt for changes to steps or rules. Update the overview when the goal or prompt selection changes.
             For partial prompt edits, include prompt_edits in update, with old_text, new_text and optional replace_all in each item. Set prompt_name only when editing an existing named execution prompt. Edits apply in order using workspace_edit_file matching. Include an anchor in new_text to insert content, or use new_text="" to delete it. Send all passages in one update. Do not also replace the edited prompt via definition.
             delete/run/cancel require id and revision from list/get. run also requires a fresh request_id from options; retries MUST reuse it. cancel requires run_id from get.
-            definition fields: name, prompt (base instructions), executionPrompts (optional array of {name, prompt} objects with unique names), mode (NEW_CHAT/FOLLOW_UP/REGENERATE), conversationId, userMessageId, modelId, notify, resetContextBeforeRun, schedule.
+            definition fields: name, prompt (task overview), executionPrompts (optional array of {name, prompt} objects with unique names; requires a model with tool support), mode (NEW_CHAT/FOLLOW_UP/REGENERATE), conversationId, userMessageId, modelId, notify, resetContextBeforeRun, schedule.
             NEW_CHAT starts a chat; FOLLOW_UP appends to conversationId when idle; REGENERATE copies the selected user message and preceding context into a NEW chat (prompt can be empty if executionPrompts is empty).
             resetContextBeforeRun defaults false and is allowed only for FOLLOW_UP. When true, every run permanently deletes the target chat's previous messages, branches and compression summaries before sending the prompt, keeping chat settings and only the current run's records. Enable only when the human explicitly requests clearing previous chat records.
             schedule fields: kind (ONCE/DAILY/WEEKLY/INTERVAL), at (one ONCE Unix epoch millisecond instant), atTimes (optional ONCE array of Unix epoch millisecond instants), timeMinutes (one recurring time, minutes after midnight), timesMinutes (optional DAILY/WEEKLY array of minutes after midnight), intervalMinutes (>=15), weekdays (1=Mon..7=Sun), startDate/endDate (inclusive yyyy-MM-dd, nullable).
@@ -136,7 +140,10 @@ suspend fun createAutomationTools(
                     put("items", buildJsonObject {
                         put("type", "object")
                         put("properties", buildJsonObject {
-                            put("prompt_name", field("string"))
+                            put("prompt_name", buildJsonObject {
+                                put("type", "string")
+                                put("description", "Use the existing execution prompt's name when editing its steps or rules. Omit to edit the task overview.")
+                            })
                             put("old_text", field("string"))
                             put("new_text", field("string"))
                             put("replace_all", field("boolean"))
@@ -148,15 +155,22 @@ suspend fun createAutomationTools(
                     put("type", "object")
                     put("description", "create: task definition with name, prompt and schedule. update: only changed fields; omitted fields and nested schedule fields are preserved.")
                     put("properties", buildJsonObject {
-                        listOf("name", "prompt", "mode").forEach { put(it, field("string")) }
+                        listOf("name", "mode").forEach { put(it, field("string")) }
+                        put("prompt", buildJsonObject {
+                            put("type", "string")
+                            put("description", "Task overview: a short goal and when to read each named execution prompt. For a short standalone task, this can contain the full instruction.")
+                        })
                         put("executionPrompts", buildJsonObject {
                             put("type", "array")
-                            put("description", "Named prompts to read only as needed during a run. Omit to keep them. Use [] to clear them.")
+                            put("description", "Store the detailed procedures and rules here, including a single detailed procedure. The runner reads each named prompt as needed. Omit to keep them. Use [] to clear them.")
                             put("items", buildJsonObject {
                                 put("type", "object")
                                 put("properties", buildJsonObject {
                                     put("name", field("string"))
-                                    put("prompt", field("string"))
+                                    put("prompt", buildJsonObject {
+                                        put("type", "string")
+                                        put("description", "Full instructions for this procedure: steps, tools, rules, fallbacks and expected output as applicable.")
+                                    })
                                 })
                                 put("required", buildJsonArray { add("name"); add("prompt") })
                             })
@@ -191,6 +205,7 @@ suspend fun createAutomationTools(
                 "Do not first query chats or call options. Current conversation ID is $conversationId; task scope is already the current assistant. " +
                 "options prepares IDs; chat/model choices are loaded only with include_conversations/include_models=true. " +
                 "Use one create or update call per task. Send all changed fields together and use prompt_edits for multiple prompt passages. Do not request an extra save. " +
+                "When writing detailed task content, use definition.prompt for the brief goal and prompt selection, and executionPrompts for the steps and rules. " +
                 "Creating schedules requires an explicit future/recurring-work request. $executionScope " +
                 "Never retry a denied task operation without new human instructions." +
                 promptScope?.let { "\n" + automationPromptInstructions(it) }.orEmpty()
@@ -306,14 +321,15 @@ suspend fun createAutomationTools(
 private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
 internal fun automationPromptInstructions(definition: TaskDefinition): String = buildString {
-    appendLine("Use the base instructions to decide which execution prompts this run needs.")
+    appendLine("Use the task overview to decide which named execution prompts this run needs.")
     if (definition.mode == TaskMode.REGENERATE) {
-        appendLine("Task base instructions for the selected message:")
+        appendLine("Task overview for the selected message:")
         appendLine(definition.prompt)
     }
     val names = JsonArray(definition.executionPrompts.map { JsonPrimitive(it.name) })
     appendLine("Available execution prompt names: $names")
-    append("Call scheduled_task with action=read_prompt and prompt_name set to one name. Read only what this run needs.")
+    appendLine("Before carrying out a named procedure, call scheduled_task with action=read_prompt and its exact prompt_name.")
+    append("Follow the returned steps and rules. Read only the prompts selected for this run.")
 }
 
 internal fun readAutomationPrompt(definition: TaskDefinition, name: String?): JsonObject {

@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.automation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,8 +42,6 @@ import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Cancel01
-import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.FileEdit
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
@@ -50,8 +52,6 @@ import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupScope
-import me.rerere.rikkahub.ui.components.ui.ItemAction
-import me.rerere.rikkahub.ui.components.ui.ItemActionMenu
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.context.LocalNavController
 import java.time.Instant
@@ -141,17 +141,21 @@ internal fun AutomationDefinitionDetails(definition: TaskDefinition, settings: S
 internal fun AutomationExecutionPromptList(
     prompts: List<TaskExecutionPrompt>,
     onEdit: ((Int) -> Unit)? = null,
-    onDelete: ((Int) -> Unit)? = null,
 ) {
-    var expandedNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("执行提示词", Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized)
-            if (onEdit != null) FilledTonalButton(onClick = { onEdit(prompts.size) }) {
+            Text("执行提示词", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
+            if (onEdit != null) FilledTonalButton(
+                onClick = { onEdit(prompts.size) },
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                ),
+            ) {
                 Icon(HugeIcons.Add01, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("添加")
@@ -164,32 +168,36 @@ internal fun AutomationExecutionPromptList(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
-        } else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             prompts.forEachIndexed { index, entry ->
                 key(entry.name) {
-                    val expanded = entry.name in expandedNames
+                    var expanded by rememberSaveable { mutableStateOf(false) }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = cardGroupItemShape(index, prompts.size),
-                        color = colors.surfaceContainerLow,
+                        color = colors.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, colors.outlineVariant),
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Row(
-                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                                    modifier = Modifier.weight(1f).heightIn(min = 64.dp)
                                         .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
-                                        .clickable {
-                                            expandedNames = if (expanded) {
-                                                expandedNames - entry.name
-                                            } else {
-                                                expandedNames + entry.name
-                                            }
-                                        }
-                                        .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                                        .clickable(onClickLabel = if (expanded) "收起正文" else "展开正文") { expanded = !expanded }
+                                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(entry.name, style = MaterialTheme.typography.titleSmallEmphasized)
+                                        if (!expanded) Text(
+                                            text = entry.prompt.trimStart(),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                    }
                                     Icon(
                                         imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
                                         contentDescription = null,
@@ -197,25 +205,21 @@ internal fun AutomationExecutionPromptList(
                                         tint = colors.onSurfaceVariant,
                                     )
                                 }
-                                val actions = listOfNotNull(
-                                    onEdit?.let { edit -> ItemAction("编辑", HugeIcons.FileEdit, onClick = { edit(index) }) },
-                                    onDelete?.let { delete ->
-                                        ItemAction("删除", HugeIcons.Delete01, destructive = true, onClick = {
-                                            expandedNames = expandedNames - entry.name
-                                            delete(index)
-                                        })
-                                    },
-                                )
-                                if (actions.isNotEmpty()) ItemActionMenu(actions)
+                                if (onEdit != null) TextButton(
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    onClick = { onEdit(index) },
+                                ) { Text("编辑") }
                             }
                             AnimatedVisibility(visible = expanded) {
-                                SelectionContainer {
-                                    Text(
-                                        text = entry.prompt,
-                                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.onSurfaceVariant,
-                                    )
+                                Column(Modifier.padding(horizontal = 16.dp)) {
+                                    HorizontalDivider(color = colors.outlineVariant)
+                                    SelectionContainer {
+                                        Text(
+                                            text = entry.prompt,
+                                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
                                 }
                             }
                         }

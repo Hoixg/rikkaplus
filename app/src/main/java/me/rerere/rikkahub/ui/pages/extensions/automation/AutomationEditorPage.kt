@@ -2,6 +2,7 @@
 
 package me.rerere.rikkahub.ui.pages.extensions.automation
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +22,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +57,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.ModelType
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.File01
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.automation.AutomationAlarms
 import me.rerere.rikkahub.data.automation.AutomationRepository
@@ -76,8 +80,10 @@ import me.rerere.rikkahub.ui.components.automation.modeLabel
 import me.rerere.rikkahub.ui.components.automation.taskModelLabel
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
+import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -142,6 +148,7 @@ fun AutomationEditorPage(taskId: String?) {
     }
     val hasActiveRun = taskId != null && runs.any { it.taskId == taskId }
     var section by rememberSaveable(taskId) { mutableStateOf(EditorSection.CONTENT) }
+    var editingOverview by rememberSaveable(taskId) { mutableStateOf(false) }
     var editingPromptIndex by rememberSaveable(taskId) { mutableStateOf<Int?>(null) }
     val sectionState = rememberSaveableStateHolder()
 
@@ -233,7 +240,8 @@ fun AutomationEditorPage(taskId: String?) {
                         item {
                             AutomationTaskContentFields(
                                 definition = current,
-                                onChange = ::change,
+                                onNameChange = { change(current.copy(name = it)) },
+                                onEditOverview = { editingOverview = true },
                                 onChooseMessage = { section = EditorSection.EXECUTION },
                             )
                         }
@@ -241,10 +249,6 @@ fun AutomationEditorPage(taskId: String?) {
                             AutomationExecutionPromptList(
                                 prompts = current.executionPrompts,
                                 onEdit = { editingPromptIndex = it },
-                                onDelete = { index ->
-                                    val remaining = current.executionPrompts.filterIndexed { position, _ -> position != index }
-                                    change(current.copy(executionPrompts = remaining))
-                                },
                             )
                         }
                     }
@@ -323,6 +327,12 @@ fun AutomationEditorPage(taskId: String?) {
         }
     }
     if (current != null) {
+        if (editingOverview) AutomationTaskOverviewSheet(
+            overview = current.prompt,
+            hasExecutionPrompts = current.executionPrompts.isNotEmpty(),
+            onChange = { change(current.copy(prompt = it)) },
+            onDismiss = { editingOverview = false },
+        )
         editingPromptIndex?.let { index ->
             AutomationExecutionPromptSheet(
                 index = index,
@@ -362,40 +372,47 @@ fun AutomationEditorPage(taskId: String?) {
 @Composable
 private fun AutomationTaskContentFields(
     definition: TaskDefinition,
-    onChange: (TaskDefinition) -> Unit,
+    onNameChange: (String) -> Unit,
+    onEditOverview: () -> Unit,
     onChooseMessage: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     val showsInstructions = definition.mode != TaskMode.REGENERATE || definition.executionPrompts.isNotEmpty()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = definition.name,
+            onValueChange = onNameChange,
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.largeIncreased,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column {
-                AutomationWritingField(
-                    value = definition.name,
-                    onValueChange = { onChange(definition.copy(name = it)) },
-                    label = "任务名称",
-                    singleLine = true,
+            label = { Text("任务名称") },
+            textStyle = MaterialTheme.typography.titleMediumEmphasized,
+            singleLine = true,
+            shape = MaterialTheme.shapes.large,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainerHigh,
+                unfocusedContainerColor = colors.surfaceContainerHigh,
+            ),
+        )
+        CardGroup {
+            if (showsInstructions) {
+                item(
+                    onClick = onEditOverview,
+                    modifier = Modifier.border(1.dp, colors.outlineVariant, cardGroupItemShape(0, 1)),
+                    leadingContent = {
+                        CardGroupIcon(HugeIcons.File01, containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
+                    },
+                    headlineContent = { Text("任务说明", style = MaterialTheme.typography.titleSmallEmphasized) },
+                    supportingContent = {
+                        Text(
+                            text = definition.prompt.trim().ifEmpty { "填写任务目标" },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailingContent = { Text(if (definition.prompt.isBlank()) "填写" else "编辑", color = colors.primary) },
                 )
-                if (showsInstructions) {
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    AutomationWritingField(
-                        value = definition.prompt,
-                        onValueChange = { onChange(definition.copy(prompt = it)) },
-                        label = "任务说明",
-                        placeholder = if (definition.executionPrompts.isEmpty()) {
-                            "写下任务要做什么"
-                        } else {
-                            "写下任务目标，以及何时读取哪条执行提示词"
-                        },
-                    )
-                }
+            } else {
+                automationChoiceItem("执行内容", "使用「执行设置」中选定的消息", onClick = onChooseMessage)
             }
-        }
-        if (!showsInstructions) CardGroup {
-            automationChoiceItem("执行内容", "使用「执行设置」中选定的消息", onClick = onChooseMessage)
         }
     }
 }
