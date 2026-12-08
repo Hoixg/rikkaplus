@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +45,6 @@ import me.rerere.rikkahub.data.model.MediaCreationRecord
 import me.rerere.rikkahub.data.repository.MediaCreationRepository
 import me.rerere.rikkahub.service.MediaCreationService
 import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.components.ui.ImagePreviewDialog
 import me.rerere.rikkahub.ui.components.ui.VideoPlayerDialog
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -101,7 +102,7 @@ private fun MediaToolContent(context: ToolUIContext, detail: Boolean, onNavigate
         if (id != null) repository.observeRecord(id).collect { value = it; loaded = true }
         else loaded = true
     }
-    var preview by remember(id) { mutableStateOf<Pair<File, Boolean>?>(null) }
+    var videoPreview by remember(id) { mutableStateOf<File?>(null) }
     var cancelling by remember(id) { mutableStateOf(false) }
     var actionError by remember(id) { mutableStateOf<String?>(null) }
     val current = record
@@ -128,14 +129,26 @@ private fun MediaToolContent(context: ToolUIContext, detail: Boolean, onNavigate
 
             if (current != null) {
                 val outputs = current.outputs.filter { repository.resolve(it.path).isFile }
-                if (outputs.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val singleImage = outputs.singleOrNull()?.takeUnless { it.isVideo }
+                if (singleImage != null) {
+                    ZoomableAsyncImage(
+                        model = repository.resolve(singleImage.path).absolutePath,
+                        contentDescription = "查看生成的图片",
+                        modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 360.dp).fillMaxWidth()
+                            .heightIn(max = 360.dp).clip(MaterialTheme.shapes.medium),
+                    )
+                } else if (outputs.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(outputs, key = { it.path }) { output ->
                         val file = repository.resolve(output.path)
-                        MediaThumbnail(file, output.isVideo,
-                            modifier = Modifier.size(if (detail) 160.dp else 112.dp).clip(MaterialTheme.shapes.medium)
-                                .clickable { preview = file to output.isVideo },
-                            poster = output.posterPath?.let(repository::resolve),
-                        )
+                        val thumbnail = Modifier.size(if (detail) 160.dp else 112.dp).clip(MaterialTheme.shapes.medium)
+                        if (output.isVideo) {
+                            MediaThumbnail(file, isVideo = true,
+                                modifier = thumbnail.clickable { videoPreview = file },
+                                poster = output.posterPath?.let(repository::resolve),
+                            )
+                        } else {
+                            ZoomableAsyncImage(file.absolutePath, "查看生成的图片", modifier = thumbnail)
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,7 +188,7 @@ private fun MediaToolContent(context: ToolUIContext, detail: Boolean, onNavigate
                                     if (video && uri.scheme == "file" && uri.path != null) {
                                         MediaThumbnail(File(requireNotNull(uri.path)), true,
                                             modifier = Modifier.size(112.dp).clip(MaterialTheme.shapes.medium)
-                                                .clickable { preview = File(requireNotNull(uri.path)) to true })
+                                                .clickable { videoPreview = File(requireNotNull(uri.path)) })
                                     } else if (!video) {
                                         ZoomableAsyncImage(model = reference.url, contentDescription = input.role.label,
                                             modifier = Modifier.size(112.dp).clip(MaterialTheme.shapes.medium))
@@ -195,8 +208,7 @@ private fun MediaToolContent(context: ToolUIContext, detail: Boolean, onNavigate
             }
         }
     }
-    preview?.let { (file, video) ->
-        if (video) VideoPlayerDialog(file, onDismissRequest = { preview = null })
-        else ImagePreviewDialog(images = listOf(file.absolutePath), onDismissRequest = { preview = null })
+    videoPreview?.let { file ->
+        VideoPlayerDialog(file, onDismissRequest = { videoPreview = null })
     }
 }
