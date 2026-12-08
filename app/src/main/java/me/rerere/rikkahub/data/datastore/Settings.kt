@@ -177,6 +177,7 @@ data class DisplaySetting(
     val updateCheckDisabledUntilEpochMillis: Long = 0L,
     val showMessageJumper: Boolean = true,
     val showWorkspaceShortcut: Boolean = true,
+    val showTerminalShortcut: Boolean = true,
     val messageJumperOnLeft: Boolean = false,
     val fontSizeRatio: Float = 1.0f,
     val enableMessageGenerationHapticEffect: Boolean = false,

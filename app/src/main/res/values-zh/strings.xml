@@ -1952,4 +1952,6 @@
   <string name="chain_of_thought_summary_steps">%1$d 个步骤</string>
   <string name="setting_display_page_swipe_to_conversation_map_title">左滑进入对话地图</string>
   <string name="setting_display_page_swipe_to_conversation_map_desc">在聊天页向左滑动打开对话地图。关闭后可避免滑动公式或代码时误触</string>
+  <string name="setting_display_page_show_terminal_shortcut_title">显示终端快捷按钮</string>
+  <string name="setting_display_page_show_terminal_shortcut_desc">当前会话绑定的工作区支持终端时，在聊天输入区显示终端按钮</string>
 </resources>

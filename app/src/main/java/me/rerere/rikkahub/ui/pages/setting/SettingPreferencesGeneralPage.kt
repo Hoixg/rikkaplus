@@ -98,6 +98,12 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                         headlineContent = { Text(stringResource(R.string.setting_display_page_show_workspace_shortcut_title)) },
                         supportingContent = { Text(stringResource(R.string.setting_display_page_show_workspace_shortcut_desc)) },
                     )
+                    switchItem(
+                        checked = displaySetting.showTerminalShortcut,
+                        onCheckedChange = { updateDisplaySetting(displaySetting.copy(showTerminalShortcut = it)) },
+                        headlineContent = { Text(stringResource(R.string.setting_display_page_show_terminal_shortcut_title)) },
+                        supportingContent = { Text(stringResource(R.string.setting_display_page_show_terminal_shortcut_desc)) },
+                    )
                 }
             }
 

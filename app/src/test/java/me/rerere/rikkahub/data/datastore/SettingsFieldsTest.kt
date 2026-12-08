@@ -132,6 +132,16 @@ class SettingsFieldsTest {
         assertEquals(emptySet<String>(), settings.automationApprovalExemptions)
         assertEquals(null, settings.memoryModelId)
         assertEquals(true, settings.dynamicColor)
+        assertEquals(true, settings.displaySetting.showTerminalShortcut)
+    }
+
+    @Test
+    fun `existing display settings keep the terminal shortcut on by default`() {
+        val saved = mutablePreferencesOf(SettingsStore.DISPLAY_SETTING to """{"showWorkspaceShortcut":false}""")
+        val display = saved.toSettings().displaySetting
+
+        assertFalse(display.showWorkspaceShortcut)
+        assertEquals(true, display.showTerminalShortcut)
     }
 
     @Test
@@ -172,7 +182,7 @@ private val SAMPLE = Settings(
     themeId = "custom",
     customThemes = listOf(CustomTheme(id = "theme", name = "Theme")),
     developerMode = true,
-    displaySetting = DisplaySetting(userNickname = "me"),
+    displaySetting = DisplaySetting(userNickname = "me", showTerminalShortcut = false),
     networkSetting = NetworkSetting(userAgent = "agent"),
     favoriteModels = listOf(id(30)),
     chatModelId = id(1),

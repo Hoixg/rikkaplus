@@ -360,7 +360,7 @@ fun ChatInput(
                             }
                         }
 
-                        if (workspace?.supportsTerminal() == true) {
+                        if (settings.displaySetting.showTerminalShortcut && workspace?.supportsTerminal() == true) {
                             TerminalButton(onClick = onTerminalClick)
                         }
 
