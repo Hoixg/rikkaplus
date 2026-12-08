@@ -153,5 +153,10 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
+        quotaQuery = QuotaQuery(
+            enabled = true,
+            url = "{{baseUrl}}/platform/balance",
+            resultPath = "balance_infos[0].total_available",
+        ),
     ),
 )
