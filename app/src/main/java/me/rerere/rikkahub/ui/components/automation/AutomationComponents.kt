@@ -1,7 +1,6 @@
 package me.rerere.rikkahub.ui.components.automation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,16 +8,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +38,7 @@ import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Cancel01
+import me.rerere.hugeicons.stroke.FileEdit
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
@@ -54,6 +51,7 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.theme.CustomColors
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -148,14 +146,8 @@ internal fun AutomationExecutionPromptList(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("执行提示词", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized)
-            if (onEdit != null) FilledTonalButton(
-                onClick = { onEdit(prompts.size) },
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer,
-                ),
-            ) {
+            Text("执行提示词", Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized, color = colors.primary)
+            if (onEdit != null) TextButton(onClick = { onEdit(prompts.size) }) {
                 Icon(HugeIcons.Add01, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("添加")
@@ -168,58 +160,46 @@ internal fun AutomationExecutionPromptList(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
-        } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        } else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             prompts.forEachIndexed { index, entry ->
                 key(entry.name) {
                     var expanded by rememberSaveable { mutableStateOf(false) }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = cardGroupItemShape(index, prompts.size),
-                        color = colors.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        color = CustomColors.listItemColors.containerColor,
                     ) {
                         Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Row(
-                                    modifier = Modifier.weight(1f).heightIn(min = 64.dp)
-                                        .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
-                                        .clickable(onClickLabel = if (expanded) "收起正文" else "展开正文") { expanded = !expanded }
-                                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(entry.name, style = MaterialTheme.typography.titleSmallEmphasized)
-                                        if (!expanded) Text(
-                                            text = entry.prompt.trimStart(),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.onSurfaceVariant,
+                            ListItem(
+                                modifier = Modifier
+                                    .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
+                                    .clickable(onClickLabel = if (expanded) "收起正文" else "展开正文") { expanded = !expanded },
+                                colors = CustomColors.listItemColors,
+                                headlineContent = { Text(entry.name) },
+                                supportingContent = if (expanded) null else {
+                                    { Text(entry.prompt.trimStart(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = colors.onSurfaceVariant,
                                         )
+                                        if (onEdit != null) IconButton(onClick = { onEdit(index) }) {
+                                            Icon(HugeIcons.FileEdit, "编辑${entry.name}", Modifier.size(20.dp), tint = colors.primary)
+                                        }
                                     }
-                                    Icon(
-                                        imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = colors.onSurfaceVariant,
-                                    )
-                                }
-                                if (onEdit != null) TextButton(
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    onClick = { onEdit(index) },
-                                ) { Text("编辑") }
-                            }
+                                },
+                            )
                             AnimatedVisibility(visible = expanded) {
-                                Column(Modifier.padding(horizontal = 16.dp)) {
-                                    HorizontalDivider(color = colors.outlineVariant)
-                                    SelectionContainer {
-                                        Text(
-                                            text = entry.prompt,
-                                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
-                                    }
+                                SelectionContainer {
+                                    Text(
+                                        text = entry.prompt,
+                                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                 }
                             }
                         }
