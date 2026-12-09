@@ -3,12 +3,15 @@
 package me.rerere.rikkahub.data.ai.tools.local
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
@@ -39,6 +42,7 @@ private const val POLL_INTERVAL_MS = 200L
 private const val MAX_SESSIONS = 8
 private const val TMUX_OP_TIMEOUT_MS = 8_000L
 private const val INSTALL_TIMEOUT_MS = 180_000L
+private const val TAG = "TermuxSession"
 
 // Idle sessions are never explicitly killed by the model, so they would otherwise pin the
 // MAX_SESSIONS budget forever. Reap any rk_ session whose tmux session_activity is older than
@@ -305,13 +309,54 @@ private suspend fun readUntilDone(
     waitFor: String?,
     timeoutMs: Long,
     waitForCompletion: Boolean = false,
+): CaptureResult = pollTermuxPane(timeoutMs, waitFor, waitForCompletion, SystemClock::elapsedRealtime) {
+    snapshotTermuxPane(context, session, lines)
+}
+
+private suspend fun snapshotTermuxPane(context: Context, session: String, lines: Int): CaptureResult {
+    val started = SystemClock.elapsedRealtime()
+    val result = tmux(context, TmuxOps.snapshotArgv(session, lines))
+    if (result is CaptureResult.Timeout) {
+        Log.w(TAG, "Snapshot timed out: elapsedMs=${SystemClock.elapsedRealtime() - started}, " +
+            "commandTimeoutMs=$TMUX_OP_TIMEOUT_MS, callbackGraceMs=$CAPTURE_CALLBACK_GRACE_MS, " +
+            "controlCommandStopped=${result.commandStopped}")
+    }
+    return result
+}
+
+internal suspend fun pollTermuxPane(
+    timeoutMs: Long,
+    waitFor: String?,
+    waitForCompletion: Boolean,
+    elapsedRealtime: () -> Long,
+    snapshot: suspend () -> CaptureResult,
 ): CaptureResult {
-    val start = android.os.SystemClock.elapsedRealtime()
+    val start = elapsedRealtime()
     val samples = ArrayList<PaneSample>()
+    var latest: CaptureResult.Success? = null
+    var controlTimeout: CaptureResult.Timeout? = null
+
+    fun atDeadline(): CaptureResult {
+        controlTimeout?.let { return it }
+        val last = latest ?: return CaptureResult.Timeout()
+        return last.copy(stderr = if (parseTermuxPane(last.stdout).state.finished) "COMPLETED" else "TIMEOUT")
+    }
+
     while (true) {
-        val cap = tmux(context, TmuxOps.snapshotArgv(session, lines))
+        val remaining = timeoutMs - (elapsedRealtime() - start)
+        if (remaining <= 0) return atDeadline()
+        val cap = withTimeoutOrNull(remaining) { snapshot() } ?: return atDeadline()
+        if (cap is CaptureResult.Timeout) {
+            // The snapshot is read-only. Retry once without extending the caller's deadline.
+            if (controlTimeout != null) return cap
+            controlTimeout = cap
+            delay(minOf(POLL_INTERVAL_MS, timeoutMs - (elapsedRealtime() - start)))
+            continue
+        }
         if (cap !is CaptureResult.Success) return cap
-        val elapsed = android.os.SystemClock.elapsedRealtime() - start
+        controlTimeout = null
+        latest = cap
+        val elapsed = elapsedRealtime() - start
         // Include state changes in the stability check; the command may finish without output.
         if (samples.lastOrNull()?.content != cap.stdout) samples.clear()
         samples.add(PaneSample(elapsed, cap.stdout))
@@ -319,7 +364,8 @@ private suspend fun readUntilDone(
         val pane = parseTermuxPane(cap.stdout)
         val reason = when {
             !waitFor.isNullOrEmpty() && waitForMatches(pane.screen, waitFor) -> "MATCHED"
-            pane.state.finished && samples.size == 2 && elapsed - samples.first().elapsedMs >= SETTLE_MS -> "COMPLETED"
+            pane.state.finished && (elapsed >= timeoutMs ||
+                samples.size == 2 && elapsed - samples.first().elapsedMs >= SETTLE_MS) -> "COMPLETED"
             else -> when (val result = evaluatePoll(samples, SETTLE_MS, timeoutMs, null)) {
                 is PollResult.Done -> when (result.reason) {
                     PollResult.Reason.TIMEOUT -> "TIMEOUT"
@@ -332,14 +378,19 @@ private suspend fun readUntilDone(
         }
         if (reason != null) return cap.copy(stderr = reason)
         if (elapsed >= timeoutMs) return cap.copy(stderr = "TIMEOUT")
-        delay(POLL_INTERVAL_MS)
+        delay(minOf(POLL_INTERVAL_MS, timeoutMs - elapsed))
     }
 }
 
-private fun sessionErrorEnvelope(error: String, recovery: String) = listOf(
+private fun sessionErrorEnvelope(error: String, recovery: String, readFailureReason: String? = null) = listOf(
     UIMessagePart.Text(buildJsonObject {
         put("error", error)
         put("recovery", recovery)
+        readFailureReason?.let {
+            put("execution_status", "unknown")
+            put("read_reason", it)
+            put("timed_out", false)
+        }
     }.toString())
 )
 
@@ -385,7 +436,7 @@ private fun sessionReadEnvelope(
     }.toString()))
 }
 
-private fun readFailure(result: CaptureResult): List<UIMessagePart> =
+internal fun readFailure(result: CaptureResult, sessionRead: Boolean = false): List<UIMessagePart> =
     if (result is CaptureResult.OtherError && isSessionNotFound(result.message)) {
         sessionErrorEnvelope("session_not_found", "This chat's session is gone. Start a new session.")
     } else {
@@ -396,7 +447,11 @@ private fun readFailure(result: CaptureResult): List<UIMessagePart> =
                 CaptureResult.Denied -> "Grant Termux access and enable allow-external-apps=true."
                 is CaptureResult.OtherError -> result.message
                 else -> "Check the Termux connection."
-            }
+            },
+            readFailureReason = if (!sessionRead) null else when (result) {
+                is CaptureResult.Timeout -> "CONTROL_TIMEOUT"
+                else -> "CONTROL_FAILED"
+            },
         )
     }
 
@@ -726,7 +781,7 @@ internal fun termuxSessionReadTool(
     getConfig: () -> TermuxConfig = { TermuxConfig() },
 ): Tool = Tool(
     name = "termux_session_read",
-    description = "Read a managed terminal or background task and its execution_status/exit_code. Pass the previous cursor to receive only new terminal text; omit for a full screen. Rewrites/expired cursors set cursor_reset; bounded scrollback/output may be truncated. Optional wait_for waits for text/completion/timeout. A read timeout leaves the task running.",
+    description = "Read a managed terminal or background task and its execution_status/exit_code. Pass the previous cursor to receive only new terminal text; omit for a full screen. Rewrites/expired cursors set cursor_reset; bounded scrollback/output may be truncated. A wait deadline returns timed_out=true with the last observed status. If the control query fails and the status cannot be confirmed, execution_status is unknown and read_reason is CONTROL_TIMEOUT or CONTROL_FAILED.",
     parameters = {
         InputSchema.Obj(properties = buildJsonObject {
             put("session_id", sessionIdSchema())
@@ -756,12 +811,17 @@ internal fun termuxSessionReadTool(
         val waitFor = input.jsonObject["wait_for"]?.jsonPrimitive?.contentOrNull
         val waitForCompletion = input.jsonObject["wait_for_completion"]?.jsonPrimitive?.booleanOrNull ?: false
         val lines = (input.jsonObject["lines"]?.jsonPrimitive?.intOrNull ?: DEFAULT_READ_LINES).coerceIn(1, 2000)
-        val read = if (waitFor.isNullOrEmpty() &&
-            !waitForCompletion) {
-            tmux(context, TmuxOps.snapshotArgv(session, lines))
+        val waiting = !waitFor.isNullOrEmpty() || waitForCompletion
+        val timeoutMs = if (waiting) resolveTimeoutMs(input) else TMUX_OP_TIMEOUT_MS
+        val started = SystemClock.elapsedRealtime()
+        val read = if (waiting) {
+            readUntilDone(context, session, lines, waitFor, timeoutMs, waitForCompletion)
         } else {
-            readUntilDone(context, session, lines, waitFor, resolveTimeoutMs(input), waitForCompletion)
+            snapshotTermuxPane(context, session, lines)
         }
+        Log.d(TAG, "Session read: waiting=$waiting, timeoutMs=$timeoutMs, " +
+            "elapsedMs=${SystemClock.elapsedRealtime() - started}, result=" +
+            if (read is CaptureResult.Success) read.stderr.ifBlank { "SNAPSHOT" } else read::class.simpleName)
         if (read is CaptureResult.Success) {
             sessionReadEnvelope(
                 session,
@@ -771,7 +831,7 @@ internal fun termuxSessionReadTool(
                 input.jsonObject["cursor"]?.jsonPrimitive?.contentOrNull
             )
         } else {
-            readFailure(read)
+            readFailure(read, sessionRead = true)
         }
     }
 )

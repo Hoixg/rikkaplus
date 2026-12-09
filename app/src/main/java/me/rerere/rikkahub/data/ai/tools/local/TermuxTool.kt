@@ -34,7 +34,7 @@ private const val TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService
 private const val TERMUX_RUN_COMMAND_ACTION = "com.termux.RUN_COMMAND"
 private const val TERMUX_BIN_DIR = "/data/data/com.termux/files/usr/bin"
 private const val TERMUX_HOME_DIR = "/data/data/com.termux/files/home"
-private const val CAPTURE_CALLBACK_GRACE_MS = 2_000L
+internal const val CAPTURE_CALLBACK_GRACE_MS = 2_000L
 
 internal fun shellSingleQuote(value: String): String =
     "'" + value.replace("'", "'\"'\"'") + "'"

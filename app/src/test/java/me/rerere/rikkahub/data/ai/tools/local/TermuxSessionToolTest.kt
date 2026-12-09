@@ -1,5 +1,13 @@
 package me.rerere.rikkahub.data.ai.tools.local
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import me.rerere.ai.ui.UIMessagePart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,6 +17,7 @@ import org.junit.Test
  * construction, the settle / wait_for read decision, session-list parsing, and
  * not-found detection. The Android RUN_COMMAND IO is verified on-device.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class TermuxSessionToolTest {
     @Test
     fun sessionTargets_areRestrictedToAgentCreatedSessions() {
@@ -95,6 +104,68 @@ class TermuxSessionToolTest {
         val r = evaluatePoll(samples, settleMs = 600, timeoutMs = 20_000, waitFor = null)
         assertEquals(PollResult.Reason.TIMEOUT, (r as PollResult.Done).reason)
     }
+
+    @Test
+    fun longReadRecoversFromAnIsolatedControlTimeoutAndWaitsForExit() = runTest {
+        var missedSnapshot = false
+        val result = pollTermuxPane(195_000, waitFor = null, waitForCompletion = true, elapsedRealtime = { currentTime }) {
+            when {
+                !missedSnapshot && currentTime >= 12_000 -> {
+                    missedSnapshot = true
+                    delay(10_000)
+                    CaptureResult.Timeout()
+                }
+                currentTime >= 100_000 -> snapshot("START\nCHECKPOINT_32\nCHECKPOINT_71\nDONE", exited = true)
+                currentTime >= 71_000 -> snapshot("START\nCHECKPOINT_32\nCHECKPOINT_71")
+                currentTime >= 32_000 -> snapshot("START\nCHECKPOINT_32")
+                else -> snapshot("START")
+            }
+        } as CaptureResult.Success
+
+        val pane = parseTermuxPane(result.stdout)
+        assertTrue(missedSnapshot)
+        assertEquals(100_600L, currentTime)
+        assertEquals("COMPLETED", result.stderr)
+        assertEquals("exited", pane.state.status)
+        assertEquals(0, pane.state.exitCode)
+        assertTrue(pane.screen.endsWith("DONE"))
+    }
+
+    @Test
+    fun waitDeadlineReturnsTheLastObservedRunningStateWithinBudget() = runTest {
+        val result = pollTermuxPane(195_000, waitFor = null, waitForCompletion = true, elapsedRealtime = { currentTime }) {
+            if (currentTime >= 194_800) delay(10_000)
+            snapshot("START")
+        } as CaptureResult.Success
+
+        assertEquals(195_000L, currentTime)
+        assertEquals("TIMEOUT", result.stderr)
+        assertEquals("running", parseTermuxPane(result.stdout).state.status)
+    }
+
+    @Test
+    fun consecutiveControlTimeoutsReportUnknownWithoutReturningStaleOutput() = runTest {
+        var attempts = 0
+        val result = pollTermuxPane(195_000, waitFor = null, waitForCompletion = true, elapsedRealtime = { currentTime }) {
+            if (++attempts == 1) snapshot("START") else {
+                delay(10_000)
+                CaptureResult.Timeout()
+            }
+        }
+
+        val error = Json.parseToJsonElement((readFailure(result, sessionRead = true).single() as UIMessagePart.Text).text).jsonObject
+        assertEquals(3, attempts)
+        assertEquals(JsonPrimitive("termux_operation_failed"), error["error"])
+        assertEquals(JsonPrimitive("unknown"), error["execution_status"])
+        assertEquals(JsonPrimitive("CONTROL_TIMEOUT"), error["read_reason"])
+        assertEquals(JsonPrimitive(false), error["timed_out"])
+    }
+
+    private fun snapshot(output: String, exited: Boolean = false) = CaptureResult.Success(
+        stdout = "$output\n$TERMUX_STATE_MARKER" + if (exited) "1\t0\t\trunning\t\tbackground" else "0\t\t\trunning\t\tbackground",
+        stderr = "",
+        exitCode = 0,
+    )
 
     @Test
     fun parseSessions_keepsOnlyRkPrefixed() {
