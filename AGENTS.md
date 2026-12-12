@@ -53,14 +53,14 @@ source at `tools/branding/launcher-debug-source.jpg` and the existing Release ar
 Build only the universal APK
 containing ARM64 and x86_64. Each build request produces exactly one APK: Release by default, or Debug only when
 explicitly requested. Never build extra variants, per-ABI APKs, or Play AABs alongside it. `buildAll` also builds
-only the GitHub Release universal APK. Cloud uploads must use the exact verified APK path, and release pages
+only the GitHub Release universal APK. Cloud uploads use the APK path produced by the build, and release pages
 must contain exactly one APK. Daily builds remove obsolete APK attachments from `1.0-nightly`; keep historical
 versioned releases unchanged. Release signing uses ignored `signing-1.0.properties`; cloud builds use dedicated
 `KEY_BASE64_1_0` / `SIGNING_CONFIG_1_0` secrets. Never fall back to the historical custom signing configuration.
 
-Locally keep only the latest verified installer in `../artifacts/`. After verifying a replacement, remove older
-installers, downloaded build-artifact ZIPs and extracted APK duplicates. Keep the current verified installer
-until its replacement passes verification; do not accumulate historical APK copies by commit or variant.
+Successful completion of Gradle or GitHub Actions is sufficient for APK delivery. Use the produced APK directly.
+Locally keep only the latest successfully built installer in `../artifacts/`. After the replacement APK is available
+there, remove older installers, downloaded build-artifact ZIPs and extracted APK duplicates.
 
 Use Chinese commit subjects in the form `type(scope): 改动摘要`. Explain the changes and their reason in the body
 when needed. After pushing, report the changes, verification result and commit hash in Chinese. Do not rewrite

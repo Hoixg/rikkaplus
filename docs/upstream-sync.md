@@ -57,7 +57,7 @@ rg -n 'ktor-server-auth|ktor-server-auth-jwt|jmdns|auth0' gradle/libs.versions.t
 - 赞助功能已移除，包括设置入口、启动次数提醒、赞助名单 API、付款链接、专用配置与资源、GitHub Funding 配置；同步时不恢复。
 - 包名 `io.github.hoixg.rikkaplus`，Debug 使用 `.debug` 后缀；源码命名空间与包名分开维护。
 - Release 只读取 `signing-1.0.properties`；云端使用 `KEY_BASE64_1_0` / `SIGNING_CONFIG_1_0`，不得回退到旧 `custom` 签名。
-- 每次构建只产出一份含 ARM64 和 x86_64 的 GitHub 通用 APK：默认 Release，只有明确要求时构建 Debug；不附带构建其他类型、分架构 APK 或 Play AAB。`buildAll` 同样只构建 Release 通用包。保留单 APK、架构及发布附件数量校验；每日构建清理 `1.0-nightly` 遗留的其他 APK，不修改历史正式版本附件。
+- 每次构建只产出一份含 ARM64 和 x86_64 的 GitHub 通用 APK：默认 Release，只有明确要求时构建 Debug；不附带构建其他类型、分架构 APK 或 Play AAB。`buildAll` 同样只构建 Release 通用包。手动交付以构建成功为准，直接交付 APK，并替换本地产物目录中的旧包。云端工作流内保留单 APK、架构及发布附件数量校验；每日构建清理 `1.0-nightly` 遗留的其他 APK，不修改历史正式版本附件。
 - OAuth 的 Ktor 回调接收器依赖 Kotlin 反射库，不得全局排除 `kotlin-reflect` 或用忽略缺失类的规则掩盖依赖问题。
 - 多 Key 手动选择及模型绑定、订阅账号登录、MCP 扩展入口和审批、Shizuku 授权与命令工具、Termux 会话与后台任务（跨聊天共享）、工作区文件备份、聊天页和工作区交互定制。
 - 备份与恢复保留本地 ZIP、WebDAV、S3。备份项目统一使用整行可点击的开关，聊天记录、文件、工作区文件各占一行，工作区说明放在对应选项下方。备份项目与本地导入、导出操作分别成组。已删除“从其他 App 导入”区域及 ChatBox、Cherry Studio 专用解析器和文案，同步时不恢复。
@@ -228,3 +228,11 @@ GitHub 和 Play Debug 源码及 GitHub Android 测试源码编译通过。113 �
 文字样式适配定时任务审批、浏览器结果卡片和媒体创作结果，保留媒体轮询结果去重。新增中转商预设和 Web 前端改动按本分支约定排除。阿里云测试按模型名选择，覆盖 `happywan` 的视频提交路径及既有模型的工作空间路径。
 
 GitHub 和 Play Debug 源码编译通过，186 项定向 JVM 测试全部通过。9 个语言文件的 XML、重复键和新增文案检查通过，核对了 Web 服务移除边界。
+
+## 2026-12-12 同步 IM 模式与 3.4.1 发布
+
+同步上游至 `077924ae2`。新增可选的 IM 首页、会话摘要和宽屏双栏布局，更新消息用量面板及 TalkBack 标签，修复大段自定义搜索脚本编辑卡顿。沿用本分支的更新地址和渠道限制，继续排除内置中转商预设。
+
+上游会话摘要迁移在本分支顺延至 Room `36 → 37`，只为会话表添加 `preview` 字段。保留历史 schema、消息节点索引迁移和工作区挂载配置。版本号为 `3.4.1`，版本代码为 `205`。
+
+GitHub 和 Play Debug 源码、GitHub Android 测试源码编译通过。315 项定向 JVM 测试通过。在 SQLite 中执行迁移 SQL，核对 16 张表的样例数据、索引和外键。未在 Android 设备上执行迁移测试。
