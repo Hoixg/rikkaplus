@@ -231,4 +231,16 @@ class AutomationToolPresentationTest {
         val options = AutomationToolPresentation(context("options", buildJsonObject { put("models", "invalid") }))
         assertTrue(options.choices.isEmpty())
     }
+
+    @Test fun recordingPreviewOnlyAppearsWhileCreateIsPending() {
+        val args = buildJsonObject {
+            put("definition", JsonInstant.encodeToJsonElement(definition))
+            put("step_preview", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("检查 · 直接执行 · 1 步")) })
+        }
+        val pending = AutomationToolPresentation(context("create", approval = ToolApprovalState.Pending, fields = args))
+        assertEquals(listOf("检查 · 直接执行 · 1 步"), pending.stepPreview)
+        val saved = AutomationToolPresentation(context("create", result = JsonObject(emptyMap()), fields = args))
+        assertTrue(saved.stepPreview.isEmpty())
+        assertTrue(saved.compactOperation)
+    }
 }

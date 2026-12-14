@@ -2,6 +2,8 @@ package me.rerere.rikkahub.data.ai
 
 import android.content.Context
 import android.util.Log
+import kotlin.time.Clock
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -28,6 +30,7 @@ import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.mediaToolChatModel
+import me.rerere.rikkahub.data.ai.tools.trialTools
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
 import me.rerere.rikkahub.data.ai.transformers.InputMessageTransformer
@@ -45,6 +48,7 @@ import me.rerere.rikkahub.data.ai.transformers.onGenerationFinish
 import me.rerere.rikkahub.data.ai.transformers.transformThinkTags
 import me.rerere.rikkahub.data.ai.transformers.transforms
 import me.rerere.rikkahub.data.ai.transformers.visualTransforms
+import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -56,8 +60,6 @@ import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
-import kotlin.time.Clock
-import kotlin.uuid.Uuid
 
 private const val TAG = "ChatRequestFactory"
 
@@ -108,8 +110,18 @@ class ChatRequestFactory(
         RegexOutputTransformer,
     )
 
+    internal suspend fun replayTools(settings: Settings, conversation: Conversation): List<Tool> =
+        chatToolFactory.createTools(
+            settings, settings.getAssistantOf(conversation), Model(), conversation.id, conversation.workspaceCwd,
+        ) { conversation.currentMessages }
+
     /** 解析本轮的助手、模型、记忆和工具；MCP 服务名不合法时抛出 InvalidMcpServerNamesException */
-    suspend fun createContext(settings: Settings, conversation: Conversation): ChatTurnContext {
+    suspend fun createContext(
+        settings: Settings,
+        conversation: Conversation,
+        review: Boolean = false,
+        onRecordingSelected: ((AutomationRun) -> Unit)? = null,
+    ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val scheduled = automationRepository?.forConversation(conversation.id.toString())
         val overrideModel = scheduled?.executionModelId?.let {
@@ -118,7 +130,7 @@ class ChatRequestFactory(
         val assistant = settings.getAssistantOf(conversation)
         val selectedModel = overrideModel ?: settings.getChatModelOf(conversation)
             ?: throw IllegalStateException("No chat model selected")
-        val model = mediaToolChatModel(
+        val model = if (review) selectedModel.copy(tools = emptySet()) else mediaToolChatModel(
             selectedModel,
             LocalToolOption.MediaCreation in assistant.localTools && ModelAbility.TOOL in selectedModel.abilities
         )
@@ -133,14 +145,19 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = chatToolFactory.createTools(
+            tools = if (review) emptyList() else chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
+                onRecordingSelected = onRecordingSelected,
                 getMessages = { toolMessages.value },
-            ),
+            ).let { tools ->
+                if (scheduled?.definition?.trial == true) {
+                    trialTools(tools) { edit -> checkNotNull(automationRepository).editTrial(scheduled.id, edit) }
+                } else tools
+            },
             toolMessages = toolMessages,
         )
     }

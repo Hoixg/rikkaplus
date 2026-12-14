@@ -56,5 +56,11 @@ private fun TaskDefinition.fields(enabled: Boolean, modelLabel: (String) -> Stri
     put("执行结果通知", if (notify) "开启" else "关闭")
     put("执行前清空聊天记录", if (resetContextBeforeRun) "是" else "否")
     prompt.takeIf { it.isNotEmpty() }?.let { put(AUTOMATION_PROMPT_FIELD, it) }
-    executionPrompts.forEach { put(AUTOMATION_EXECUTION_PROMPT_PREFIX + it.name, it.prompt) }
+    executionPrompts.forEach {
+        put(AUTOMATION_EXECUTION_PROMPT_PREFIX + it.name, it.prompt)
+        if (it.steps.isNotEmpty()) put("执行步骤 · ${it.name}", buildString {
+            append("${it.execution.label} · ${it.steps.size} 步")
+            it.steps.forEach { step -> append("\n${step.tool} ${step.arguments}") }
+        })
+    }
 }

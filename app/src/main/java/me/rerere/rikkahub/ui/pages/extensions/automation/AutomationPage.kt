@@ -112,7 +112,8 @@ fun AutomationPage() {
                     task = task,
                     run = run,
                     busy = task.id in busy,
-                    model = run?.executionModelName?.takeIf { it.isNotBlank() } ?: taskModelLabel(task.definition, settings),
+                    model = run?.executionModelName?.takeIf { it.isNotBlank() }
+                        ?: if (task.definition.directOnly) "直接执行" else taskModelLabel(task.definition, settings),
                     assistant = assistant?.name?.ifBlank { "默认助手" } ?: "助手已删除",
                     onEdit = { nav.navigate(Screen.AutomationEditor(task.id)) },
                     onEnabledChange = { enabled -> action(task.id) { repository.setEnabled(task.id, enabled, task.revision) } },

@@ -77,7 +77,6 @@ import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.ui.components.ai.AssistantPickerSheet
 import me.rerere.rikkahub.ui.components.ai.ModelListSheet
 import me.rerere.rikkahub.ui.components.ai.rememberModelListState
-import me.rerere.rikkahub.ui.components.automation.AutomationExecutionPromptList
 import me.rerere.rikkahub.ui.components.automation.automationChoiceItem
 import me.rerere.rikkahub.ui.components.automation.modeLabel
 import me.rerere.rikkahub.ui.components.automation.taskModelLabel
@@ -148,13 +147,12 @@ fun AutomationEditorPage(taskId: String?) {
     val triggerChoices = remember(tasks, current?.assistantId, id) {
         tasks.filter { it.assistantId == current?.assistantId && it.id != id }
     }
-    val hasActiveRun = taskId != null && runs.any { it.taskId == taskId }
+    val hasActiveRun = runs.any { it.taskId == id }
     var section by rememberSaveable(taskId) { mutableStateOf(EditorSection.CONTENT) }
     var editingOverview by rememberSaveable(taskId) { mutableStateOf(false) }
-    var editingPromptIndex by rememberSaveable(taskId) { mutableStateOf<Int?>(null) }
     val sectionState = rememberSaveableStateHolder()
 
-    fun save(value: TaskDefinition) {
+    fun save(value: TaskDefinition, trialName: String? = null) {
         val scheduleError = if (value.schedule.kind == ScheduleKind.INTERVAL &&
             (interval ?: value.schedule.intervalMinutes.toString()).toIntOrNull()?.let { it >= 15 } != true
         ) "执行间隔至少为 15 分钟" else runCatching { value.schedule.validate() }.exceptionOrNull()?.message
@@ -171,11 +169,16 @@ fun AutomationEditorPage(taskId: String?) {
         saving = true
         scope.launch {
             try {
-                repository.save(
-                    id, value.copy(name = value.name.trim(), prompt = value.prompt.trim()),
-                    if (taskId == null) enabled else null, revision,
+                val saved = value.copy(name = value.name.trim(), prompt = value.prompt.trim())
+                val newRevision = repository.save(
+                    id, saved, if (taskId == null) enabled && trialName == null else null, revision,
                 )
-                nav.popBackStack()
+                if (trialName == null) nav.popBackStack() else {
+                    change(saved)
+                    revision = newRevision
+                    repository.queue(id, newRevision, trialName = trialName)
+                    repository.kick()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -211,12 +214,13 @@ fun AutomationEditorPage(taskId: String?) {
                 Button(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                     enabled = current != null && !saving,
-                    onClick = { current?.let(::save) },
+                    onClick = { current?.let { save(it) } },
                 ) {
                     Text(when {
                         saving -> "正在保存…"
                         taskId != null -> "保存修改"
                         !enabled -> "保存为停用任务"
+                        revision != null -> "保存并启用任务"
                         else -> "创建任务"
                     })
                 }
@@ -247,10 +251,15 @@ fun AutomationEditorPage(taskId: String?) {
                                 onChooseMessage = { section = EditorSection.EXECUTION },
                             )
                         }
-                        item {
-                            AutomationExecutionPromptList(
+                        item(key = "executionPrompts") {
+                            AutomationExecutionPromptEditor(
                                 prompts = current.executionPrompts,
-                                onEdit = { editingPromptIndex = it },
+                                taskId = id,
+                                assistantId = current.assistantId,
+                                isNewTask = taskId == null,
+                                canStart = !saving && !hasActiveRun,
+                                onTrial = { entries, name -> save(current.copy(executionPrompts = entries), name) },
+                                onChange = { change(current.copy(executionPrompts = it)) },
                             )
                         }
                     }
@@ -300,7 +309,8 @@ fun AutomationEditorPage(taskId: String?) {
                                         ?.toText()?.ifBlank { "附件消息" } ?: "选择消息",
                                 ) { picker = TaskPicker.MESSAGE }
                                 automationChoiceItem(
-                                    "模型", taskModelLabel(current, settings, target?.let { settings.getChatModelOf(it) }),
+                                    if (current.directOnly) "试运行模型" else "模型",
+                                    taskModelLabel(current, settings, target?.let { settings.getChatModelOf(it) }),
                                     onClear = if (current.modelId != null) { { change(current.copy(modelId = null)) } } else null,
                                     clearDescription = "跟随默认模型",
                                 ) { modelPicker.open() }
@@ -335,14 +345,6 @@ fun AutomationEditorPage(taskId: String?) {
             onChange = { change(current.copy(prompt = it)) },
             onDismiss = { editingOverview = false },
         )
-        editingPromptIndex?.let { index ->
-            AutomationExecutionPromptSheet(
-                index = index,
-                prompts = current.executionPrompts,
-                onChange = { change(current.copy(executionPrompts = it)) },
-                onDismiss = { editingPromptIndex = null },
-            )
-        }
         ModelListSheet(modelPicker) { change(current.copy(modelId = it.id.toString())) }
         if (picker == TaskPicker.ASSISTANT) (assistant ?: settings.assistants.firstOrNull())?.let { AssistantPickerSheet(settings, it, onAssistantSelected = { selected ->
             val assistantId = selected.id.toString()

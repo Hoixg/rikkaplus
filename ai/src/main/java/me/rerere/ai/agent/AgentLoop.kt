@@ -4,24 +4,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.sum
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.StreamChunkHandler
-import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.finishReasoning
-import me.rerere.ai.util.json
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-
-// 输出为空的工具会被当成没执行过，之后每一步都会再执行一次，所以换成占位文本
-private const val EMPTY_TOOL_OUTPUT = "(no output)"
 
 private class StreamChunkHandlingException(override val cause: Throwable) : RuntimeException(cause)
 
@@ -52,9 +45,8 @@ internal class AgentLoop(
             val current = message
             var toolsExecuted = false
             if (current != null && current.getTools().any { !it.isExecuted }) {
-                val pending = requestApprovals(current)
+                val pending = runPendingTools(current, request.tools, ::update)
                 if (pending.isNotEmpty()) return finish(AgentFinishReason.AwaitingApproval(pending))
-                executeTools()
                 toolsExecuted = true
             } else if (current != null && steps > 0) {
                 return finish(AgentFinishReason.Completed)
@@ -65,45 +57,6 @@ internal class AgentLoop(
             generateStep()
             steps++
         }
-    }
-
-    // 新的工具调用按定义判断是否需要审批，需要的标为 Pending；返回仍在等待审批的调用
-    private suspend fun requestApprovals(current: UIMessage): Set<String> {
-        val updated = current.copy(
-            parts = current.parts.map { part ->
-                if (part is UIMessagePart.Tool && !part.isExecuted && part.approvalState == ToolApprovalState.Auto) {
-                    val definition = findTool(part.toolName)
-                    if (definition == null) {
-                        part
-                    } else {
-                        try {
-                            val parsed = runCatching { json.parseToJsonElement(part.input.ifBlank { "{}" }) }
-                                .getOrElse { error("Invalid tool arguments JSON for ${part.toolName}: ${it.message}") }
-                            val args = definition.prepareArguments(parsed)
-                            val approval = if (definition.needsApproval(
-                                    args
-                                )) {
-                                ToolApprovalState.Pending
-                            } else {
-                                ToolApprovalState.Auto
-                            }
-                            part.copy(
-                                input = args.toString(),
-                                approvalState = approval,
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            part.copy(output = errorOutput(e.message ?: "Invalid tool arguments"))
-                        }
-                    }
-                } else {
-                    part
-                }
-            }
-        )
-        if (updated != current) update(updated)
-        return updated.getTools().filter { it.isPending }.mapTo(LinkedHashSet()) { it.toolCallId }
     }
 
     private suspend fun generateStep() {
@@ -193,59 +146,6 @@ internal class AgentLoop(
         return generated
     }
 
-    // 按调用顺序逐个执行，每执行完一个就更新一次，中途取消时已经执行的结果不会丢
-    private suspend fun executeTools() {
-        val tools = checkNotNull(message).getTools().filter { !it.isExecuted }
-        for (tool in tools) {
-            // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
-            val runs = tool.approvalState == ToolApprovalState.Auto || tool.approvalState == ToolApprovalState.Approved
-            if (runs) updateTool(tool.toolCallId) { it.copy(startedAt = Clock.System.now(), finishedAt = null) }
-            val output = execute(tool)
-            updateTool(tool.toolCallId) {
-                it.copy(output = output, finishedAt = if (runs) Clock.System.now() else it.finishedAt)
-            }
-        }
-    }
-
-    private suspend fun updateTool(toolCallId: String, transform: (UIMessagePart.Tool) -> UIMessagePart.Tool) {
-        val current = checkNotNull(message)
-        update(
-            current.copy(
-                parts = current.parts.map { part ->
-                    if (part is UIMessagePart.Tool && part.toolCallId == toolCallId) transform(part) else part
-                }
-            )
-        )
-    }
-
-    private suspend fun execute(tool: UIMessagePart.Tool): List<UIMessagePart> =
-        when (val state = tool.approvalState) {
-            is ToolApprovalState.Denied -> errorOutput(
-                "Tool execution denied by user. Reason: ${state.reason.ifBlank { "No reason provided" }}"
-            )
-
-            is ToolApprovalState.Answered -> listOf(UIMessagePart.Text(state.answer))
-            ToolApprovalState.Auto, ToolApprovalState.Approved -> runTool(tool)
-            ToolApprovalState.Pending -> error("Tool ${tool.toolCallId} is still waiting for approval")
-        }
-
-    private suspend fun runTool(tool: UIMessagePart.Tool): List<UIMessagePart> = try {
-        val definition = findTool(tool.toolName) ?: error("Tool ${tool.toolName} not found")
-        val args = runCatching { json.parseToJsonElement(tool.input.ifBlank { "{}" }) }
-            .getOrElse { error("Invalid tool arguments JSON for ${tool.toolName}: ${it.message}") }
-        check(!definition.needsApproval(args) || tool.approvalState == ToolApprovalState.Approved) {
-            "Explicit approval is required for ${tool.toolName}"
-        }
-        definition.execute(args).ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
-    } catch (e: CancellationException) {
-        // 取消必须向上传播，否则停止生成会被误报为工具执行错误
-        throw e
-    } catch (e: Throwable) {
-        errorOutput("[${e.javaClass.name}] ${e.message}\n${e.stackTraceToString()}")
-    }
-
-    private fun findTool(name: String) = request.tools.find { it.name == name }
-
     private suspend fun update(updated: UIMessage) {
         message = updated
         events.emit(AgentEvent.MessageUpdated(updated))
@@ -263,9 +163,6 @@ internal class AgentLoop(
 
 private fun UIMessagePart?.isModelsTurn() =
     (this is UIMessagePart.Tool && isExecuted) || this is UIMessagePart.Notice
-
-private fun errorOutput(error: String): List<UIMessagePart> =
-    listOf(UIMessagePart.Text(buildJsonObject { put("error", error) }.toString()))
 
 // 把本步的 usage 和生成耗时累加到之前步骤的统计上；接收者只带本步的 usage
 private fun UIMessage.withStepStats(stepBase: UIMessage, stepTime: Duration): UIMessage = copy(

@@ -11,15 +11,19 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
+import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.automation.AutomationRepository
+import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.AutomationTask
+import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -30,6 +34,7 @@ import kotlin.uuid.Uuid
 
 internal val automationReadActions = setOf("list", "get", "options", "history")
 internal const val AUTOMATION_READ_PROMPT = "read_prompt"
+internal const val AUTOMATION_RUN_PROMPT = "run_prompt"
 internal enum class AutomationApprovalOperation(val action: String) {
     CREATE("create"), UPDATE("update"), RUN("run"), DELETE("delete"),
 }
@@ -39,12 +44,17 @@ internal val automationWriteActions = AutomationApprovalOperation.entries.mapTo(
 internal fun automationNeedsApproval(action: String, exemptions: Set<String>): Boolean =
     action == "cancel" || action == "save" || (action in automationWriteActions && action !in exemptions)
 
-internal fun automationActionsFor(scheduledTargets: Set<String>?, hasExecutionPrompts: Boolean = false): Set<String> = when {
-    scheduledTargets == null -> automationReadActions + automationWriteActions
+internal fun automationActionsFor(
+    scheduledTargets: Set<String>?,
+    hasExecutionPrompts: Boolean = false,
+    canSelectRecording: Boolean = false,
+): Set<String> = when {
+    scheduledTargets == null -> automationReadActions + automationWriteActions + AUTOMATION_LIST_STEPS
     else -> buildSet {
         addAll(automationReadActions)
         if (scheduledTargets.isNotEmpty()) add("run")
         if (hasExecutionPrompts) add(AUTOMATION_READ_PROMPT)
+        if (canSelectRecording) add(AUTOMATION_RUN_PROMPT)
     }
 }
 
@@ -67,19 +77,33 @@ suspend fun createAutomationTools(
     assistantId: Uuid,
     conversationId: Uuid,
     cancel: suspend (String) -> Unit,
+    getMessages: () -> List<UIMessage>,
+    onRecordingSelected: ((AutomationRun) -> Unit)? = null,
 ): List<Tool> {
     val assistant = assistantId.toString()
     val conversation = conversationId.toString()
     val scheduledRun = repository.forConversation(conversation)
     val scheduledTargets = scheduledRun?.let { repository.allowedTriggerTaskIds(it) }
-    val promptScope = scheduledRun?.definition?.takeIf { it.executionPrompts.isNotEmpty() }
-    val actions = automationActionsFor(scheduledTargets, promptScope != null)
+    val promptScope = scheduledRun?.definition?.takeIf { it.executionPrompts.isNotEmpty() }?.let { definition ->
+        definition.procedure?.let { definition.copy(executionPrompts = listOf(it), procedureIndex = 0) } ?: definition
+    }
+    val actions = automationActionsFor(
+        scheduledTargets, promptScope != null, promptScope?.canSelectRecording == true && onRecordingSelected != null,
+    )
     val executionScope = when {
-        scheduledTargets == null -> "Run a saved task only when the user asks to execute it now."
+        scheduledTargets == null ->
+            "Run a task only on request. To record or edit steps, use list_steps and submit recordings in create/update. Reuse successful calls without repeating side effects."
         scheduledTargets.isNotEmpty() ->
             "This scheduled run may use run only for tasks the user selected. Find them with list and use only IDs marked can_run=true, when the saved instructions call for it. The triggered run cannot trigger other tasks."
         else -> "This scheduled run may query saved tasks."
     }
+    val recordingHelp = if (scheduledRun != null) "" else """
+            For a request to record or replay tools, use the ordinary tools here first. Reuse earlier successful calls in this chat, never repeat side effects just to record. No separate trial or existing task is required.
+            Use list_steps without id for recent reusable calls in this chat (latest page first, chronological within each page). Use list_steps with id and revision for steps saved on that task. Pass next_offset as offset for another page.
+            Include recordings in the same create/update call. Example: [{"prompt_name":"Check","execution":"REVIEW","steps":[{"ref":"<ref from list_steps>"},{"tool":"get_time_info","arguments":{}}]}].
+            Each step is either a ref or the exact tool and arguments already successfully executed here. Only reusable synchronous calls qualify. To change arguments, first execute the corrected tool and wait for its result. Submit the final sequence in order, omitting unwanted calls.
+            AI follows the Markdown, DIRECT replays fixed arguments without a chat model, REVIEW replays then requests a read-only AI check. Only an all-DIRECT list runs in order without a model. Otherwise the overview controls which prompts are needed. Match the user's choice.
+        """.trimIndent()
     return listOf(Tool(
         name = "scheduled_task",
         description = """
@@ -94,12 +118,13 @@ suspend fun createAutomationTools(
             With target_conversation_id, options returns that chat's selected-branch user message IDs for REGENERATE. For a task targeting this chat, use current_conversation_id without enumerating chats.
             create: use a fresh id from options, definition, enabled (default true). update: use id and revision from list/get, then send all changed fields together. Omitted fields, including nested schedule fields and enabled, keep their saved values. Change the enabled state using update. Check the result before saying the change succeeded.
             Keep definition.prompt (task overview) brief: state the goal and which named execution prompts to read and when.
-            Put detailed steps, tool instructions, constraints, fallbacks and output rules in executionPrompts[].prompt. Use a named prompt even for a single detailed procedure, and separate procedures that can be selected independently. Preserve the user's requirements without repeating the details in the overview. Short standalone tasks can still use definition.prompt alone.
+            Write executionPrompts[].prompt in Markdown, like a skill, with detailed steps, tools, constraints, fallbacks and output rules.
+            Changing a procedure body clears its saved steps unless recordings explicitly supplies verified steps. Use a named prompt even for a single detailed procedure, and separate procedures that can be selected independently. Preserve the user's requirements without repeating the details in the overview. Short standalone tasks can still use definition.prompt alone.
             Example: overview "Read Check to verify today's result. If it failed, read Retry." Put the check steps and success criteria in Check, and the retry steps and limits in Retry.
             When updating a task with named prompts, edit the affected named prompt for changes to steps or rules. Update the overview when the goal or prompt selection changes.
             For partial prompt edits, include prompt_edits in update, with old_text, new_text and optional replace_all in each item. Set prompt_name only when editing an existing named execution prompt. Edits apply in order using workspace_edit_file matching. Include an anchor in new_text to insert content, or use new_text="" to delete it. Send all passages in one update. Do not also replace the edited prompt via definition.
             delete/run/cancel require id and revision from list/get. run also requires a fresh request_id from options; retries MUST reuse it. cancel requires run_id from get.
-            definition fields: name, prompt (task overview), executionPrompts (optional array of {name, prompt} objects with unique names; requires a model with tool support), mode (NEW_CHAT/FOLLOW_UP/REGENERATE), conversationId, userMessageId, modelId, notify, resetContextBeforeRun, schedule.
+            definition fields: name, prompt (task overview), executionPrompts (optional array of {name, prompt} objects with unique names; AI execution requires a model with tool support), mode (NEW_CHAT/FOLLOW_UP/REGENERATE), conversationId, userMessageId, modelId, notify, resetContextBeforeRun, schedule.
             NEW_CHAT starts a chat; FOLLOW_UP appends to conversationId when idle; REGENERATE copies the selected user message and preceding context into a NEW chat (prompt can be empty if executionPrompts is empty).
             resetContextBeforeRun defaults false and is allowed only for FOLLOW_UP. When true, every run permanently deletes the target chat's previous messages, branches and compression summaries before sending the prompt, keeping chat settings and only the current run's records. Enable only when the human explicitly requests clearing previous chat records.
             schedule fields: kind (ONCE/DAILY/WEEKLY/INTERVAL), at (one ONCE Unix epoch millisecond instant), atTimes (optional ONCE array of Unix epoch millisecond instants), timeMinutes (one recurring time, minutes after midnight), timesMinutes (optional DAILY/WEEKLY array of minutes after midnight), intervalMinutes (>=15), weekdays (1=Mon..7=Sun), startDate/endDate (inclusive yyyy-MM-dd, nullable).
@@ -107,7 +132,7 @@ suspend fun createAutomationTools(
             Arrays replace the saved array; null clears nullable fields such as modelId or endDate. Updating timeMinutes alone switches to that single recurring time; updating at alone switches to that single ONCE instant, clearing the corresponding multi-time array.
             Defaults: DAILY at 09:00, interval 1440 minutes, weekdays Mon-Fri. Requires exact-alarm access to enable; use enabled=false to save a disabled task. run does not change future scheduling.
             $executionScope After denial, do not retry without a new human request.
-        """.trimIndent(),
+        """.trimIndent() + "\n" + recordingHelp,
         parameters = {
             fun field(type: String) = buildJsonObject { put("type", type) }
             InputSchema.Obj(buildJsonObject {
@@ -120,7 +145,7 @@ suspend fun createAutomationTools(
                 if (promptScope != null) {
                     put("prompt_name", buildJsonObject {
                         put("type", "string")
-                        put("description", "read_prompt only: the name of one prompt from the current run.")
+                        put("description", "Exact name of one execution prompt from this run.")
                     })
                 }
                 put("include_models", buildJsonObject {
@@ -133,6 +158,10 @@ suspend fun createAutomationTools(
                     put("default", false)
                     put("description", "options only: load this assistant's chat choices when selecting another target chat. Default false. Not needed for querying tasks.")
                 })
+                if (scheduledTargets == null) {
+                    put("offset", field("integer"))
+                    put("recordings", recordingSchema())
+                }
                 put("enabled", field("boolean"))
                 put("prompt_edits", buildJsonObject {
                     put("type", "array")
@@ -169,7 +198,7 @@ suspend fun createAutomationTools(
                                     put("name", field("string"))
                                     put("prompt", buildJsonObject {
                                         put("type", "string")
-                                        put("description", "Full instructions for this procedure: steps, tools, rules, fallbacks and expected output as applicable.")
+                                        put("description", "Markdown instructions for this procedure: steps, tools, rules, fallbacks and expected output as applicable.")
                                     })
                                 })
                                 put("required", buildJsonArray { add("name"); add("prompt") })
@@ -216,9 +245,8 @@ suspend fun createAutomationTools(
         prepareArguments = { input ->
             val args = input.jsonObject
             val action = args.text("action").orEmpty()
-            require(action in automationReadActions || action in automationWriteActions ||
-                action == AUTOMATION_READ_PROMPT && promptScope != null) { "未知操作" }
-            if (action in automationReadActions || action == AUTOMATION_READ_PROMPT) {
+            require(action in actions) { "当前会话不支持此操作" }
+            if (action !in automationWriteActions) {
                 input
             } else {
                 val targetId = args.text("id")
@@ -226,11 +254,14 @@ suspend fun createAutomationTools(
                 requireAutomationAction(action, sourceRun?.let { repository.allowedTriggerTaskIds(it) }, targetId)
                 val current = targetId?.let { repository.task(it) }
                 val settings = store.settingsFlow.value
-                val prepared = prepareAutomationMutation(args, current, assistant) { id ->
+                val messages = getMessages()
+                val prepared = prepareAutomationMutation(args, current, assistant, messages) { id ->
                     runCatching { settings.findModelById(Uuid.parse(id)) }.getOrNull()
                         ?.displayName?.takeIf { it.isNotBlank() }?.let { "$it ($id)" } ?: id
                 }
-                prepared["definition"]?.let { repository.validate(JsonInstant.decodeFromJsonElement<TaskDefinition>(it)) }
+                if ("definition" in prepared) {
+                    repository.validate(prepared.preparedDefinition(current?.definition, messages))
+                }
                 prepared
             }
         },
@@ -238,12 +269,19 @@ suspend fun createAutomationTools(
             val args = input.jsonObject
             fun text(key: String) = args[key]?.jsonPrimitive?.contentOrNull
             val action = text("action").orEmpty()
+            if (action == AUTOMATION_RUN_PROMPT) {
+                require(action in actions && scheduledRun != null && onRecordingSelected != null) { "当前会话不支持执行录制步骤" }
+                val name = requireNotNull(args.text("prompt_name")) { "请指定执行提示词名称" }
+                val selected = repository.selectRecording(scheduledRun.id, name)
+                onRecordingSelected(selected)
+                return@execute listOf(UIMessagePart.Text("已选择「${selected.definition.procedure?.name}」的录制步骤"))
+            }
             if (action == AUTOMATION_READ_PROMPT) {
                 val definition = requireNotNull(promptScope) { "仅可在当前定时任务运行时读取执行提示词" }
                 val result = readAutomationPrompt(definition, args.text("prompt_name"))
                 return@execute listOf(UIMessagePart.Text(result.toString()))
             }
-            val sourceRun = scheduledRun ?: if (action in automationWriteActions || action == "save") {
+            val sourceRun = scheduledRun ?: if (action in automationWriteActions || action == "save" || action == AUTOMATION_LIST_STEPS) {
                 repository.forConversation(conversation)
             } else null
             val targetId = text("id")
@@ -253,6 +291,10 @@ suspend fun createAutomationTools(
             require(task == null || task.assistantId == assistant) { "找不到当前助手的任务" }
             fun requireTask() = requireAutomationTask(task, assistant, text("revision"))
             val result = when (action) {
+                AUTOMATION_LIST_STEPS -> listAutomationSteps(
+                    getMessages(), if (targetId == null) null else requireTask().definition,
+                    args["offset"]?.jsonPrimitive?.intOrNull ?: 0,
+                )
                 "list" -> buildJsonArray { repository.tasks(assistantId.toString()).forEach { add(taskSummary(it, allowedTargets)) } }
                 "get" -> buildJsonObject {
                     val current = requireNotNull(task) { "任务不存在" }
@@ -286,7 +328,7 @@ suspend fun createAutomationTools(
                     // Continue an already approved save from a chat written by the previous app version.
                     val old = if (action == "update" || action == "save" && text("revision") != null) requireTask() else null
                     val id = text("id") ?: error("缺少任务 ID")
-                    val definition = JsonInstant.decodeFromJsonElement<TaskDefinition>(args.getValue("definition"))
+                    val definition = args.preparedDefinition(old?.definition, getMessages())
                         .copy(assistantId = assistant, allowedTriggerTaskIds = old?.definition?.allowedTriggerTaskIds.orEmpty())
                     repository.save(id, definition, args["enabled"]?.jsonPrimitive?.booleanOrNull, old?.revision)
                     taskSummary(requireNotNull(repository.task(id)))
@@ -321,15 +363,26 @@ suspend fun createAutomationTools(
 private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
 internal fun automationPromptInstructions(definition: TaskDefinition): String = buildString {
-    appendLine("Use the task overview to decide which named execution prompts this run needs.")
+    if (definition.trial) {
+        appendLine("Trial: read and execute only the selected prompt.")
+    } else {
+        appendLine("Use the task overview to decide which named execution prompts this run needs.")
+        appendLine("These are alternatives, not a checklist. Stop as soon as the goal or a stop condition is met. Never read or run remaining prompts just because they are listed.")
+    }
     if (definition.mode == TaskMode.REGENERATE) {
         appendLine("Task overview for the selected message:")
         appendLine(definition.prompt)
     }
-    val names = JsonArray(definition.executionPrompts.map { JsonPrimitive(it.name) })
-    appendLine("Available execution prompt names: $names")
-    appendLine("Before carrying out a named procedure, call scheduled_task with action=read_prompt and its exact prompt_name.")
-    append("Follow the returned steps and rules. Read only the prompts selected for this run.")
+    val ai = definition.executionPrompts.filter { it.execution == PromptMode.AI }
+    if (ai.isNotEmpty()) {
+        appendLine("AI execution prompt names: ${JsonArray(ai.map { JsonPrimitive(it.name) })}")
+        appendLine("Use scheduled_task action=read_prompt with the exact prompt_name only when needed. Follow that prompt's instructions, including its stopping conditions.")
+    }
+    if (definition.canSelectRecording) {
+        val recordings = definition.executionPrompts.filter { it.execution != PromptMode.AI }
+        appendLine("Saved procedures (name to mode): ${JsonObject(recordings.associate { it.name to JsonPrimitive(it.execution.name) })}")
+        append("If needed, call scheduled_task action=run_prompt with ONE exact prompt_name from the saved procedures as your final and only tool call in that step. The app executes its saved steps and ends the run, with a read-only review for REVIEW. Never reproduce those steps manually.")
+    }
 }
 
 internal fun readAutomationPrompt(definition: TaskDefinition, name: String?): JsonObject {
@@ -342,7 +395,9 @@ internal fun readAutomationPrompt(definition: TaskDefinition, name: String?): Js
 }
 
 internal fun automationDefinitionForQuery(definition: TaskDefinition, scheduled: Boolean) =
-    JsonInstant.encodeToJsonElement(if (scheduled) definition.copy(executionPrompts = emptyList()) else definition)
+    JsonInstant.encodeToJsonElement(definition.copy(
+        executionPrompts = if (scheduled) emptyList() else definition.executionPrompts.map { it.copy(steps = emptyList()) },
+    ))
 
 private fun requireAutomationTask(task: AutomationTask?, assistantId: String, revision: String?): AutomationTask {
     val current = requireNotNull(task?.takeIf { it.assistantId == assistantId }) { "任务已删除或不属于当前助手" }
@@ -350,10 +405,16 @@ private fun requireAutomationTask(task: AutomationTask?, assistantId: String, re
     return current
 }
 
+internal fun JsonObject.preparedDefinition(previous: TaskDefinition?, messages: List<UIMessage>): TaskDefinition =
+    JsonInstant.decodeFromJsonElement<TaskDefinition>(getValue("definition"))
+        .preserveRecordings(previous)
+        .withRecordingSelection(this, previous, messages)
+
 internal fun prepareAutomationMutation(
     args: JsonObject,
     task: AutomationTask?,
     assistantId: String,
+    messages: List<UIMessage> = emptyList(),
     modelLabel: (String) -> String = { it },
 ): JsonObject {
     val action = args.text("action")
@@ -363,7 +424,12 @@ internal fun prepareAutomationMutation(
     val current = if (action == "create") null else requireAutomationTask(task, assistantId, args.text("revision"))
     return when (action) {
         "create", "update" -> {
+            val entries = args["definition"]?.jsonObject?.get("executionPrompts")?.jsonArray.orEmpty()
+            require(entries.none { it.jsonObject["steps"]?.jsonArray.orEmpty().isNotEmpty() }) {
+                "请用顶层 recordings 提交执行步骤，executionPrompts 仅填写 name 和 prompt"
+            }
             val definition = resolveAutomationDefinition(args, current?.definition, assistantId)
+                .withRecordingSelection(args, current?.definition, messages)
             val enabled = args["enabled"]?.takeUnless { it is JsonNull }?.let { value ->
                 require(value is JsonPrimitive && !value.isString) { "enabled 必须是布尔值" }
                 requireNotNull(value.booleanOrNull) { "enabled 必须是布尔值" }
@@ -373,7 +439,16 @@ internal fun prepareAutomationMutation(
                 put("id", id)
                 put("revision", current?.revision)
                 put("enabled", enabled)
-                put("definition", JsonInstant.encodeToJsonElement(definition))
+                put("definition", automationDefinitionForQuery(definition, scheduled = false))
+                args["recordings"]?.let { put("recordings", it) }
+                if (current == null && definition.executionPrompts.any { it.steps.isNotEmpty() }) {
+                    put("step_preview", buildJsonArray {
+                        for (entry in definition.executionPrompts.filter { it.steps.isNotEmpty() }) {
+                            add("${entry.name} · ${entry.execution.label} · ${entry.steps.size} 步")
+                            entry.steps.forEachIndexed { i, step -> add("${i + 1}. ${step.tool} ${step.arguments}".take(240)) }
+                        }
+                    })
+                }
                 if (current != null) {
                     put("task_changes", JsonInstant.encodeToJsonElement(automationTaskChanges(current, definition, enabled, modelLabel)))
                 }
@@ -417,7 +492,7 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
     val edits = args["prompt_edits"]?.jsonArray ?: listOf(args).filter {
         "old_text" in it || "new_text" in it || "replace_all" in it
     }
-    if (edits.isEmpty()) return definition
+    if (edits.isEmpty()) return definition.preserveRecordings(current)
     require(current != null) { "提示词局部编辑只用于修改已有任务" }
     var prompt = definition.prompt
     val executionPrompts = definition.executionPrompts.toMutableList()
@@ -435,7 +510,7 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
             executionPrompts[index] = existing.copy(prompt = applyAutomationPromptEdit(existing.prompt, edit))
         }
     }
-    return definition.copy(prompt = prompt, executionPrompts = executionPrompts)
+    return definition.copy(prompt = prompt, executionPrompts = executionPrompts).preserveRecordings(current)
 }
 
 private fun applyAutomationPromptEdit(prompt: String, edit: JsonObject): String {

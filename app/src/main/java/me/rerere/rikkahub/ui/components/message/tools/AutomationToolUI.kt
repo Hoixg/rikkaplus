@@ -36,7 +36,9 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_EXECUTION_PROMPT_PREFIX
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_PROMPT_FIELD
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_LIST_STEPS
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_READ_PROMPT
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_RUN_PROMPT
 import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.ui.components.automation.AutomationDefinitionDetails
 import me.rerere.rikkahub.ui.components.automation.AutomationRunContent
@@ -52,13 +54,13 @@ import me.rerere.ui.richtext.DiffView
 object AutomationToolUI : ToolUIRenderer {
     override val toolName = "scheduled_task"
     override fun icon(context: ToolUIContext) = when (context.arguments.getStringContent("action")) {
-        "list", "get", "options", AUTOMATION_READ_PROMPT -> HugeIcons.Search01
+        "list", "get", "options", AUTOMATION_READ_PROMPT, AUTOMATION_LIST_STEPS -> HugeIcons.Search01
         "history" -> HugeIcons.Clock01
         "create" -> HugeIcons.Add01
         "update", "set_enabled" -> HugeIcons.FileEdit
         "save" -> HugeIcons.Tick01
         "delete" -> HugeIcons.Delete01
-        "run" -> HugeIcons.Play
+        "run", AUTOMATION_RUN_PROMPT -> HugeIcons.Play
         "cancel" -> HugeIcons.Cancel01
         else -> HugeIcons.Calendar03
     }
@@ -76,7 +78,7 @@ object AutomationToolUI : ToolUIRenderer {
 
     override fun hasSummary(context: ToolUIContext): Boolean {
         val data = AutomationToolPresentation(context)
-        return data.showSummary && (!data.compactOperation || data.changes != null || data.error != null)
+        return data.showSummary && (!data.compactOperation || data.changes != null || data.stepPreview.isNotEmpty() || data.error != null)
     }
 
     @Composable
@@ -99,6 +101,9 @@ object AutomationToolUI : ToolUIRenderer {
                     if (it.definition?.resetContextBeforeRun == true) Text(
                         "每次执行前清空目标聊天记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                     )
+                }
+                data.stepPreview.take(4).forEach { step ->
+                    Text(step, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 data.tasks.take(2).forEach { task ->
                     Text(task.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -171,6 +176,7 @@ object AutomationToolUI : ToolUIRenderer {
                     }
                 }
             }
+            items(data.stepPreview) { Text(it, style = MaterialTheme.typography.bodyMedium) }
             data.choices.forEach { (title, choices) ->
                 item { Text(title, style = MaterialTheme.typography.titleMediumEmphasized) }
                 if (choices.isEmpty()) item { Text("暂无可选内容", color = MaterialTheme.colorScheme.onSurfaceVariant) }

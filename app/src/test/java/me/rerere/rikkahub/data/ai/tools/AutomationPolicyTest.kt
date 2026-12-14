@@ -36,6 +36,12 @@ class AutomationPolicyTest {
         assertFalse(automationNeedsApproval(AUTOMATION_READ_PROMPT, emptySet()))
     }
 
+    @Test fun runPromptIsOnlyAvailableForRecordedChoicesInScheduledRuns() {
+        assertFalse(AUTOMATION_RUN_PROMPT in automationActionsFor(null, true, true))
+        assertFalse(AUTOMATION_RUN_PROMPT in automationActionsFor(emptySet(), true))
+        assertTrue(AUTOMATION_RUN_PROMPT in automationActionsFor(emptySet(), true, true))
+    }
+
     @Test fun `scheduled execution can only trigger individual selected tasks`() {
         val targets = setOf("fallback-b", "fallback-c", "fallback-d")
         assertEquals(automationReadActions + "run", automationActionsFor(targets))

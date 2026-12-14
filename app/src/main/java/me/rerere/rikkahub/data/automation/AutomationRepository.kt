@@ -58,22 +58,23 @@ class AutomationRepository(
         definition.validate()
         val settings = settingsStore.awaitLoaded()
         require(settings.assistants.any { it.id.toString() == definition.assistantId }) { "所选助手已删除" }
-        definition.modelId?.let {
+        if (!definition.directOnly) definition.modelId?.let {
             require(settings.findModelById(Uuid.parse(it))?.type == ModelType.CHAT) { "所选聊天模型已删除" }
         }
         definition.validateTarget(definition.conversationId?.let { conversations.getConversationById(Uuid.parse(it)) })
     }
 
-    suspend fun save(id: String, definition: TaskDefinition, enabled: Boolean?, revision: String? = null) {
+    suspend fun save(id: String, definition: TaskDefinition, enabled: Boolean?, revision: String? = null): String {
         recover()
         Uuid.parse(id)
+        require(!definition.trial && definition.procedureIndex == null)
         validate(definition)
-        lock.withLock {
+        return lock.withLock {
             val now = System.currentTimeMillis()
             val before = dao.task(id)
             if (revision == null && before != null) {
                 require(before.definition == definition && before.enabled == (enabled ?: before.enabled)) { "任务 ID 已存在" }
-                return@withLock
+                return@withLock before.revision
             }
             require(before?.revision == revision) { "任务已变化，请重新读取后修改" }
             val shouldEnable = enabled ?: before?.enabled ?: false
@@ -84,6 +85,7 @@ class AutomationRepository(
             val task = base.reconfigure(definition, shouldEnable, now, Uuid.random().toString())
             dao.put(task)
             AutomationAlarms.schedule(context, task)
+            task.revision
         }
     }
 
@@ -118,6 +120,7 @@ class AutomationRepository(
         requestId: String = Uuid.random().toString(),
         dueAt: Long? = null,
         triggeredByRunId: String? = null,
+        trialName: String? = null,
     ): AutomationRun? {
         recover()
         val result = lock.withLock {
@@ -137,7 +140,7 @@ class AutomationRepository(
                     val next = task.definition.schedule.next(System.currentTimeMillis(), task.createdAt)
                     dao.put(task.copy(nextRunAt = next, enabled = next != null))
                 }
-                val run = AutomationRun(requestId, id, definition, dueAt ?: System.currentTimeMillis(), dueAt == null)
+                val run = AutomationRun(requestId, id, definition.forRun(trialName), dueAt ?: System.currentTimeMillis(), dueAt == null)
                 val recorded = if (active == null) run else run.ended(RunState.SKIPPED, "上一次执行尚未结束")
                 dao.put(recorded)
                 dao.prune(id)
@@ -148,7 +151,7 @@ class AutomationRepository(
         return result
     }
 
-    suspend fun bind(runId: String, conversationId: String, modelId: String, modelName: String): Boolean = lock.withLock {
+    suspend fun bind(runId: String, conversationId: String, modelId: String?, modelName: String): Boolean = lock.withLock {
         database.withTransaction {
             val run = dao.run(runId) ?: return@withTransaction false
             if (run.state != RunState.QUEUED || run.activeTaskId == null || dao.forConversation(conversationId) != null) return@withTransaction false
@@ -161,6 +164,27 @@ class AutomationRepository(
     suspend fun beginSegment(id: String): AutomationRun? = lock.withLock {
         val run = dao.run(id)?.takeIf { it.activeTaskId != null } ?: return@withLock null
         run.copy(state = RunState.RUNNING).also { dao.put(it) }
+    }
+
+    internal suspend fun selectRecording(id: String, name: String): AutomationRun = lock.withLock {
+        val run = requireNotNull(dao.run(id)?.takeIf { it.state == RunState.RUNNING })
+        run.copy(definition = run.definition.selectRecording(name)).also { dao.put(it) }
+    }
+
+    internal suspend fun advance(id: String): TaskDefinition? = lock.withLock {
+        val run = requireNotNull(dao.run(id)?.takeIf { it.state == RunState.RUNNING })
+        run.definition.nextProcedure()?.also { dao.put(run.copy(definition = it)) }
+    }
+
+    internal suspend fun editTrial(
+        id: String,
+        edit: (List<RecordedCall>) -> List<RecordedCall>,
+    ): List<RecordedCall> = lock.withLock {
+        val run = requireNotNull(dao.run(id)?.takeIf { it.state == RunState.RUNNING && it.definition.trial })
+        val entry = run.definition.executionPrompts.single()
+        val updated = entry.copy(steps = edit(entry.steps))
+        if (updated != entry) dao.put(run.copy(definition = run.definition.copy(executionPrompts = listOf(updated))))
+        updated.steps
     }
 
     suspend fun finish(id: String, state: RunState, detail: String = "", generationMs: Long = 0): AutomationRun? = lock.withLock {

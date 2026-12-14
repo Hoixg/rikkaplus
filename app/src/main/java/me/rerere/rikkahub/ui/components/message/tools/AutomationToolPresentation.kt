@@ -7,7 +7,9 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.longOrNull
 import me.rerere.ai.ui.ToolApprovalState
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_LIST_STEPS
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_READ_PROMPT
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_RUN_PROMPT
 import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
@@ -60,6 +62,16 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         } ?: return@mapNotNull null
         title to items
     }
+    val stepPreview = when {
+        action == "create" && context.tool.isPending -> (args?.get("step_preview") as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.content }
+        action == AUTOMATION_LIST_STEPS -> (result?.get("steps") as? JsonArray).orEmpty().mapNotNull {
+            val step = it as? JsonObject ?: return@mapNotNull null
+            listOfNotNull(step.getStringContent("prompt_name"), step.getStringContent("tool"), step.getStringContent("preview"))
+                .joinToString(" · ")
+        }
+        else -> emptyList()
+    }
     val title = when (action) {
         "create" -> if (isDraft) "新建任务草稿" else "新增定时任务"
         "update" -> if (isDraft) "编辑任务草稿" else "修改定时任务"
@@ -70,7 +82,9 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         "cancel" -> "取消本次执行"
         "list" -> "查询任务列表"
         "get" -> "查看任务详情"
+        AUTOMATION_RUN_PROMPT -> listOfNotNull("执行录制步骤", args.getStringContent("prompt_name")).joinToString(" · ")
         AUTOMATION_READ_PROMPT -> listOfNotNull("读取执行提示词", args.getStringContent("prompt_name")).joinToString(" · ")
+        AUTOMATION_LIST_STEPS -> if (args.getStringContent("id") == null) "查看可录制步骤" else "查看已保存步骤"
         "history" -> "查看运行记录"
         "options" -> when {
             args.getStringContent("target_conversation_id") != null -> "选择用户消息"
@@ -95,6 +109,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         action == "cancel" -> "已取消本次执行"
         action == "list" -> if (tasks.isEmpty()) "暂无定时任务" else "共 ${tasks.size} 个任务"
         action == "history" -> if (runs.isEmpty()) "尚无运行记录" else "最近 ${runs.size} 次执行"
+        action == AUTOMATION_LIST_STEPS -> if (stepPreview.isEmpty()) "暂无可用步骤" else "共 ${stepPreview.size} 步"
         action == "options" -> "操作参数已准备"
         else -> null
     }

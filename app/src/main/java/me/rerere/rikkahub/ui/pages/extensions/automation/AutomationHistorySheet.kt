@@ -73,7 +73,11 @@ internal fun AutomationHistorySheet(taskId: String, name: String?, repository: A
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                val mode = if (run.manual) "立即执行" else "定时执行"
+                                val mode = when {
+                                    run.definition.trial -> "AI 试运行 · ${run.definition.procedure?.name.orEmpty()}"
+                                    run.manual -> "立即执行"
+                                    else -> "定时执行"
+                                }
                                 val model = run.executionModelName.ifBlank { taskModelLabel(run.definition, settings) }
                                 AutomationRunContent(run.state.label, run.dueAt, run.detail, "$mode · $model", includeDate = false)
                             }

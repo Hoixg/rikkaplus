@@ -14,6 +14,7 @@ import me.rerere.rikkahub.data.ai.mcp.isValidMcpName
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.ai.tools.local.PHONE_USE_TOOL_NAME
+import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.FileFolders
@@ -63,6 +64,7 @@ class ChatToolFactory(
         model: Model,
         conversationId: Uuid,
         workspaceCwd: String? = null,
+        onRecordingSelected: ((AutomationRun) -> Unit)? = null,
         getMessages: () -> List<UIMessage> = { emptyList() },
     ): List<Tool> {
         val workspaceTools =
@@ -90,6 +92,8 @@ class ChatToolFactory(
                         assistant.id,
                         conversationId,
                         cancelAutomation,
+                        getMessages,
+                        onRecordingSelected,
                     )
                 )
             }

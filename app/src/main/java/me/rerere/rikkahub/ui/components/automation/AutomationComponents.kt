@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +32,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.uuid.Uuid
 import me.rerere.ai.provider.Model
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
@@ -38,8 +43,12 @@ import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Cancel01
+import me.rerere.hugeicons.stroke.CheckList
+import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.FileEdit
+import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
@@ -47,15 +56,14 @@ import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupScope
+import me.rerere.rikkahub.ui.components.ui.ItemAction
+import me.rerere.rikkahub.ui.components.ui.ItemActionMenu
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import kotlin.uuid.Uuid
 
 internal fun modeLabel(mode: TaskMode) = mode.label
 
@@ -135,10 +143,12 @@ internal fun AutomationDefinitionDetails(definition: TaskDefinition, settings: S
     }
 }
 
+internal enum class PromptPanel { CONTENT, STEPS, RENAME, DELETE }
+
 @Composable
 internal fun AutomationExecutionPromptList(
     prompts: List<TaskExecutionPrompt>,
-    onEdit: ((Int) -> Unit)? = null,
+    onOpen: ((Int, PromptPanel) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,11 +157,22 @@ internal fun AutomationExecutionPromptList(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("执行提示词", Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized, color = colors.primary)
-            if (onEdit != null) TextButton(onClick = { onEdit(prompts.size) }) {
+            if (onOpen != null) TextButton(onClick = { onOpen(prompts.size, PromptPanel.CONTENT) }) {
                 Icon(HugeIcons.Add01, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("添加")
             }
+        }
+        if (prompts.size > 1) {
+            Text(
+                if (prompts.all { it.execution == PromptMode.DIRECT }) {
+                    "全部为直接执行，每次按列表顺序运行，无需请求 AI。"
+                } else {
+                    "AI 根据任务说明按需选择提示词，任务完成后即结束。"
+                },
+                Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
         }
         if (prompts.isEmpty()) {
             Text(
@@ -163,46 +184,93 @@ internal fun AutomationExecutionPromptList(
         } else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             prompts.forEachIndexed { index, entry ->
                 key(entry.name) {
-                    var expanded by rememberSaveable { mutableStateOf(false) }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = cardGroupItemShape(index, prompts.size),
-                        color = CustomColors.listItemColors.containerColor,
-                    ) {
-                        Column {
-                            ListItem(
-                                modifier = Modifier
-                                    .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
-                                    .clickable(onClickLabel = if (expanded) "收起正文" else "展开正文") { expanded = !expanded },
-                                colors = CustomColors.listItemColors,
-                                headlineContent = { Text(entry.name) },
-                                supportingContent = if (expanded) null else {
-                                    { Text(entry.prompt.trimStart(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                            tint = colors.onSurfaceVariant,
-                                        )
-                                        if (onEdit != null) IconButton(onClick = { onEdit(index) }) {
-                                            Icon(HugeIcons.FileEdit, "编辑${entry.name}", Modifier.size(20.dp), tint = colors.primary)
-                                        }
-                                    }
-                                },
-                            )
-                            AnimatedVisibility(visible = expanded) {
-                                SelectionContainer {
-                                    Text(
-                                        text = entry.prompt,
-                                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
+                    ExecutionPromptItem(
+                        entry = entry,
+                        index = index,
+                        count = prompts.size,
+                        onOpen = onOpen,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExecutionPromptItem(
+    entry: TaskExecutionPrompt,
+    index: Int,
+    count: Int,
+    onOpen: ((Int, PromptPanel) -> Unit)?,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = cardGroupItemShape(index, count),
+        color = CustomColors.listItemColors.containerColor,
+    ) {
+        Column {
+            ListItem(
+                modifier = Modifier
+                    .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
+                    .clickable(onClickLabel = if (expanded) "收起" else "展开") { expanded = !expanded },
+                colors = CustomColors.listItemColors,
+                headlineContent = { Text(entry.name, style = MaterialTheme.typography.titleSmallEmphasized) },
+                supportingContent = {
+                    val summary = when {
+                        onOpen != null || expanded -> entry.execution.label
+                        entry.steps.isNotEmpty() -> "${entry.execution.label} · ${entry.steps.size} 步"
+                        else -> "${entry.execution.label} · ${entry.prompt.trimStart()}"
+                    }
+                    Text(summary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
+                            contentDescription = null, modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant,
+                        )
+                        if (onOpen != null) ItemActionMenu(
+                            actions = listOf(
+                                ItemAction("重命名", HugeIcons.PencilEdit01) { onOpen(index, PromptPanel.RENAME) },
+                                ItemAction("删除提示词", HugeIcons.Delete01, destructive = true) { onOpen(index, PromptPanel.DELETE) },
+                            ),
+                        )
+                    }
+                },
+            )
+            AnimatedVisibility(visible = expanded) {
+                if (onOpen == null) {
+                    SelectionContainer {
+                        MarkdownBlock(
+                            content = entry.prompt,
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                } else {
+                    val itemColors = ListItemDefaults.colors(containerColor = colors.surfaceContainer)
+                    CardGroup(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                        item(
+                            onClick = { onOpen(index, PromptPanel.CONTENT) },
+                            colors = itemColors,
+                            leadingContent = { Icon(HugeIcons.FileEdit, null, Modifier.size(20.dp), tint = colors.primary) },
+                            headlineContent = { Text("任务内容.md") },
+                            trailingContent = { Icon(HugeIcons.ArrowRight01, null, Modifier.size(18.dp)) },
+                        )
+                        item(
+                            onClick = { onOpen(index, PromptPanel.STEPS) },
+                            colors = itemColors,
+                            leadingContent = { Icon(HugeIcons.CheckList, null, Modifier.size(20.dp), tint = colors.primary) },
+                            headlineContent = { Text("执行步骤") },
+                            trailingContent = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (entry.steps.isEmpty()) "未录制" else "${entry.steps.size} 步")
+                                    Icon(HugeIcons.ArrowRight01, null, Modifier.size(18.dp))
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
