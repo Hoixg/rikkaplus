@@ -84,25 +84,23 @@ suspend fun createAutomationTools(
     val conversation = conversationId.toString()
     val scheduledRun = repository.forConversation(conversation)
     val scheduledTargets = scheduledRun?.let { repository.allowedTriggerTaskIds(it) }
-    val promptScope = scheduledRun?.definition?.takeIf { it.executionPrompts.isNotEmpty() }?.let { definition ->
-        definition.procedure?.let { definition.copy(executionPrompts = listOf(it), procedureIndex = 0) } ?: definition
-    }
+    val promptScope = scheduledRun?.definition?.takeIf { it.executionPrompts.isNotEmpty() }
     val actions = automationActionsFor(
         scheduledTargets, promptScope != null, promptScope?.canSelectRecording == true && onRecordingSelected != null,
     )
     val executionScope = when {
         scheduledTargets == null ->
-            "Run a task only on request. To record or edit steps, use list_steps and submit recordings in create/update. Reuse successful calls without repeating side effects."
+            "Run a task only on request. To upload or edit execution steps, use list_steps and submit recordings in create/update. Reuse successful calls without repeating side effects."
         scheduledTargets.isNotEmpty() ->
             "This scheduled run may use run only for tasks the user selected. Find them with list and use only IDs marked can_run=true, when the saved instructions call for it. The triggered run cannot trigger other tasks."
         else -> "This scheduled run may query saved tasks."
     }
-    val recordingHelp = if (scheduledRun != null) "" else """
-            For a request to record or replay tools, use the ordinary tools here first. Reuse earlier successful calls in this chat, never repeat side effects just to record. No separate trial or existing task is required.
+    val stepHelp = if (scheduledRun != null) "" else """
+            Upload and manage execution steps from ordinary chat. Reuse earlier successful tool calls here. For new steps, execute the tool first and keep the successful call.
             Use list_steps without id for recent reusable calls in this chat (latest page first, chronological within each page). Use list_steps with id and revision for steps saved on that task. Pass next_offset as offset for another page.
             Include recordings in the same create/update call. Example: [{"prompt_name":"Check","execution":"REVIEW","steps":[{"ref":"<ref from list_steps>"},{"tool":"get_time_info","arguments":{}}]}].
-            Each step is either a ref or the exact tool and arguments already successfully executed here. Only reusable synchronous calls qualify. To change arguments, first execute the corrected tool and wait for its result. Submit the final sequence in order, omitting unwanted calls.
-            AI follows the Markdown, DIRECT replays fixed arguments without a chat model, REVIEW replays then requests a read-only AI check. Only an all-DIRECT list runs in order without a model. Otherwise the overview controls which prompts are needed. Match the user's choice.
+            To delete or reorder saved steps, use their refs and submit the final sequence in order, omitting deleted steps. Send an empty steps list to remove every step. To edit arguments, execute the corrected call and replace the original ref with the successful call. Each uploaded item is a ref or the exact tool and arguments from a successful call.
+            AI follows the Markdown, DIRECT replays fixed arguments without a chat model, REVIEW replays first, then AI continues using the task overview and actual results. Only an all-DIRECT list runs in order without a model. Otherwise the overview controls which prompts are needed. Match the user's choice.
         """.trimIndent()
     return listOf(Tool(
         name = "scheduled_task",
@@ -132,7 +130,7 @@ suspend fun createAutomationTools(
             Arrays replace the saved array; null clears nullable fields such as modelId or endDate. Updating timeMinutes alone switches to that single recurring time; updating at alone switches to that single ONCE instant, clearing the corresponding multi-time array.
             Defaults: DAILY at 09:00, interval 1440 minutes, weekdays Mon-Fri. Requires exact-alarm access to enable; use enabled=false to save a disabled task. run does not change future scheduling.
             $executionScope After denial, do not retry without a new human request.
-        """.trimIndent() + "\n" + recordingHelp,
+        """.trimIndent() + "\n" + stepHelp,
         parameters = {
             fun field(type: String) = buildJsonObject { put("type", type) }
             InputSchema.Obj(buildJsonObject {
@@ -270,11 +268,11 @@ suspend fun createAutomationTools(
             fun text(key: String) = args[key]?.jsonPrimitive?.contentOrNull
             val action = text("action").orEmpty()
             if (action == AUTOMATION_RUN_PROMPT) {
-                require(action in actions && scheduledRun != null && onRecordingSelected != null) { "当前会话不支持执行录制步骤" }
+                require(action in actions && scheduledRun != null && onRecordingSelected != null) { "当前会话不支持执行步骤" }
                 val name = requireNotNull(args.text("prompt_name")) { "请指定执行提示词名称" }
                 val selected = repository.selectRecording(scheduledRun.id, name)
                 onRecordingSelected(selected)
-                return@execute listOf(UIMessagePart.Text("已选择「${selected.definition.procedure?.name}」的录制步骤"))
+                return@execute listOf(UIMessagePart.Text("已选择「${selected.definition.procedure?.name}」的执行步骤"))
             }
             if (action == AUTOMATION_READ_PROMPT) {
                 val definition = requireNotNull(promptScope) { "仅可在当前定时任务运行时读取执行提示词" }
@@ -363,25 +361,18 @@ suspend fun createAutomationTools(
 private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
 internal fun automationPromptInstructions(definition: TaskDefinition): String = buildString {
-    if (definition.trial) {
-        appendLine("Trial: read and execute only the selected prompt.")
-    } else {
-        appendLine("Use the task overview to decide which named execution prompts this run needs.")
-        appendLine("These are alternatives, not a checklist. Stop as soon as the goal or a stop condition is met. Never read or run remaining prompts just because they are listed.")
-    }
-    if (definition.mode == TaskMode.REGENERATE) {
-        appendLine("Task overview for the selected message:")
+    appendLine("Use the task overview to decide what this run needs. Finish when the task's completion condition is met.")
+    if (definition.mode == TaskMode.REGENERATE || definition.procedure?.execution == PromptMode.REVIEW) {
+        appendLine("Task overview:")
         appendLine(definition.prompt)
     }
-    val ai = definition.executionPrompts.filter { it.execution == PromptMode.AI }
-    if (ai.isNotEmpty()) {
-        appendLine("AI execution prompt names: ${JsonArray(ai.map { JsonPrimitive(it.name) })}")
-        appendLine("Use scheduled_task action=read_prompt with the exact prompt_name only when needed. Follow that prompt's instructions, including its stopping conditions.")
-    }
+    val names = JsonArray(definition.executionPrompts.map { JsonPrimitive(it.name) })
+    appendLine("Available execution prompts: $names")
+    appendLine("Use scheduled_task action=read_prompt with the exact prompt_name to read a prompt when needed.")
     if (definition.canSelectRecording) {
         val recordings = definition.executionPrompts.filter { it.execution != PromptMode.AI }
         appendLine("Saved procedures (name to mode): ${JsonObject(recordings.associate { it.name to JsonPrimitive(it.execution.name) })}")
-        append("If needed, call scheduled_task action=run_prompt with ONE exact prompt_name from the saved procedures as your final and only tool call in that step. The app executes its saved steps and ends the run, with a read-only review for REVIEW. Never reproduce those steps manually.")
+        append("If needed, call scheduled_task action=run_prompt with ONE exact prompt_name from the saved procedures as your final and only tool call in that step. The app executes its saved steps. DIRECT then ends the run. REVIEW hands the results back to AI to finish the task.")
     }
 }
 

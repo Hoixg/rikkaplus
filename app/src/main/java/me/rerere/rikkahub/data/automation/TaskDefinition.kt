@@ -130,7 +130,7 @@ data class TaskSchedule(
 
 @Serializable
 enum class PromptMode(val label: String) {
-    AI("AI 执行"), DIRECT("直接执行"), REVIEW("执行后 AI 复查"),
+    AI("AI 执行"), DIRECT("直接执行"), REVIEW("执行后 AI 接手"),
 }
 
 @Serializable
@@ -150,7 +150,7 @@ data class TaskExecutionPrompt(
 
 internal fun List<TaskExecutionPrompt>.validateExecutionPrompts() {
     require(all { it.name.isNotBlank() && it.prompt.isNotBlank() }) { "请填写每条执行提示词的名称和内容" }
-    require(all { it.execution == PromptMode.AI || it.steps.isNotEmpty() }) { "请先由 AI 试运行并保存步骤" }
+    require(all { it.execution == PromptMode.AI || it.steps.isNotEmpty() }) { "请先让 AI 在聊天中上传执行步骤" }
     require(distinctBy(TaskExecutionPrompt::nameKey).size == size) { "执行提示词名称不能重复" }
 }
 
@@ -170,7 +170,6 @@ data class TaskDefinition(
     val executionPrompts: List<TaskExecutionPrompt> = emptyList(),
     // Only populated on the run snapshot. Resume from the same procedure after tool approval.
     val procedureIndex: Int? = null,
-    val trial: Boolean = false,
 ) {
     val procedure get() = procedureIndex?.let { executionPrompts[it] }
     val directOnly get() = executionPrompts.isNotEmpty() && executionPrompts.all { it.execution == PromptMode.DIRECT }
@@ -179,22 +178,14 @@ data class TaskDefinition(
     internal val canSelectRecording get() = needsPromptChoice && procedureIndex == null &&
         executionPrompts.any { it.execution != PromptMode.AI }
 
-    internal fun forRun(trialName: String? = null): TaskDefinition {
-        if (trialName != null) {
-            val source = executionPrompts.single { it.name == trialName }
-            return copy(
-                mode = TaskMode.NEW_CHAT, conversationId = null, userMessageId = null, resetContextBeforeRun = false,
-                allowedTriggerTaskIds = emptySet(), trial = true, procedureIndex = 0,
-                executionPrompts = listOf(TaskExecutionPrompt(source.name, source.prompt)),
-            )
-        }
+    internal fun forRun(): TaskDefinition {
         return if (directOnly || executionPrompts.singleOrNull()?.execution == PromptMode.REVIEW) {
             copy(procedureIndex = 0)
         } else this
     }
 
     internal fun selectRecording(name: String): TaskDefinition {
-        require(canSelectRecording) { "当前任务无需选择录制步骤" }
+        require(canSelectRecording) { "当前任务无需选择执行步骤" }
         val index = executionPrompts.indexOfFirst { it.matchesName(name) }
         require(index >= 0) { "当前任务没有该执行提示词" }
         require(executionPrompts[index].execution != PromptMode.AI) { "请用 read_prompt 读取该提示词并由 AI 执行" }
@@ -209,7 +200,7 @@ data class TaskDefinition(
 
     /** Never trust tool arguments, run state or execution modes embedded in a model-supplied definition. */
     internal fun preserveRecordings(previous: TaskDefinition?): TaskDefinition = copy(
-        procedureIndex = null, trial = false,
+        procedureIndex = null,
         executionPrompts = executionPrompts.map { entry ->
             val old = previous?.executionPrompts?.find { it.matchesName(entry.name) && it.prompt == entry.prompt }
             old?.copy(name = entry.name) ?: TaskExecutionPrompt(entry.name, entry.prompt)

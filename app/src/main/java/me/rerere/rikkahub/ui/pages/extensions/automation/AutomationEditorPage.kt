@@ -152,7 +152,7 @@ fun AutomationEditorPage(taskId: String?) {
     var editingOverview by rememberSaveable(taskId) { mutableStateOf(false) }
     val sectionState = rememberSaveableStateHolder()
 
-    fun save(value: TaskDefinition, trialName: String? = null) {
+    fun save(value: TaskDefinition) {
         val scheduleError = if (value.schedule.kind == ScheduleKind.INTERVAL &&
             (interval ?: value.schedule.intervalMinutes.toString()).toIntOrNull()?.let { it >= 15 } != true
         ) "执行间隔至少为 15 分钟" else runCatching { value.schedule.validate() }.exceptionOrNull()?.message
@@ -170,15 +170,8 @@ fun AutomationEditorPage(taskId: String?) {
         scope.launch {
             try {
                 val saved = value.copy(name = value.name.trim(), prompt = value.prompt.trim())
-                val newRevision = repository.save(
-                    id, saved, if (taskId == null) enabled && trialName == null else null, revision,
-                )
-                if (trialName == null) nav.popBackStack() else {
-                    change(saved)
-                    revision = newRevision
-                    repository.queue(id, newRevision, trialName = trialName)
-                    repository.kick()
-                }
+                repository.save(id, saved, if (taskId == null) enabled else null, revision)
+                nav.popBackStack()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -214,13 +207,12 @@ fun AutomationEditorPage(taskId: String?) {
                 Button(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                     enabled = current != null && !saving,
-                    onClick = { current?.let { save(it) } },
+                    onClick = { current?.let(::save) },
                 ) {
                     Text(when {
                         saving -> "正在保存…"
                         taskId != null -> "保存修改"
                         !enabled -> "保存为停用任务"
-                        revision != null -> "保存并启用任务"
                         else -> "创建任务"
                     })
                 }
@@ -255,10 +247,6 @@ fun AutomationEditorPage(taskId: String?) {
                             AutomationExecutionPromptEditor(
                                 prompts = current.executionPrompts,
                                 taskId = id,
-                                assistantId = current.assistantId,
-                                isNewTask = taskId == null,
-                                canStart = !saving && !hasActiveRun,
-                                onTrial = { entries, name -> save(current.copy(executionPrompts = entries), name) },
                                 onChange = { change(current.copy(executionPrompts = it)) },
                             )
                         }
@@ -308,8 +296,8 @@ fun AutomationEditorPage(taskId: String?) {
                                     "用户消息", target?.currentMessages?.firstOrNull { it.id.toString() == current.userMessageId }
                                         ?.toText()?.ifBlank { "附件消息" } ?: "选择消息",
                                 ) { picker = TaskPicker.MESSAGE }
-                                automationChoiceItem(
-                                    if (current.directOnly) "试运行模型" else "模型",
+                                if (!current.directOnly) automationChoiceItem(
+                                    "模型",
                                     taskModelLabel(current, settings, target?.let { settings.getChatModelOf(it) }),
                                     onClear = if (current.modelId != null) { { change(current.copy(modelId = null)) } } else null,
                                     clearDescription = "跟随默认模型",

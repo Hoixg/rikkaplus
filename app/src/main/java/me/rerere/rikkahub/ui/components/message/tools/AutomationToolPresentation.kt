@@ -82,9 +82,9 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         "cancel" -> "取消本次执行"
         "list" -> "查询任务列表"
         "get" -> "查看任务详情"
-        AUTOMATION_RUN_PROMPT -> listOfNotNull("执行录制步骤", args.getStringContent("prompt_name")).joinToString(" · ")
+        AUTOMATION_RUN_PROMPT -> listOfNotNull("执行步骤", args.getStringContent("prompt_name")).joinToString(" · ")
         AUTOMATION_READ_PROMPT -> listOfNotNull("读取执行提示词", args.getStringContent("prompt_name")).joinToString(" · ")
-        AUTOMATION_LIST_STEPS -> if (args.getStringContent("id") == null) "查看可录制步骤" else "查看已保存步骤"
+        AUTOMATION_LIST_STEPS -> if (args.getStringContent("id") == null) "查找可用步骤" else "查看已保存步骤"
         "history" -> "查看运行记录"
         "options" -> when {
             args.getStringContent("target_conversation_id") != null -> "选择用户消息"

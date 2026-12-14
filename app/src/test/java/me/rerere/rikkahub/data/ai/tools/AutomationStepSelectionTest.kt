@@ -53,7 +53,7 @@ class AutomationStepSelectionTest {
             .jsonObject.getValue("ref").jsonPrimitive.content
         for (steps in listOf("""[{"ref":"$ref"}]""", """[{"tool":"read","arguments":{"path":"test"}}]""")) {
             val prepared = create(steps, listOf(history))
-            assertTrue(prepared.getValue("step_preview").toString().contains("执行后 AI 复查"))
+            assertTrue(prepared.getValue("step_preview").toString().contains("执行后 AI 接手"))
             val snapshot = JsonInstant.decodeFromString<JsonObject>(JsonInstant.encodeToString(prepared))
             val saved = snapshot.preparedDefinition(null, listOf(history))
             saved.validate()
@@ -82,10 +82,11 @@ class AutomationStepSelectionTest {
         val saved = listAutomationSteps(emptyList(), task.definition, 0).getValue("steps").jsonArray
         assertEquals("s1.3", saved.last().jsonObject.getValue("ref").jsonPrimitive.content)
         val prepared = update("""
-            "execution":"DIRECT","steps":[{"ref":"s1.3"},{"tool":"read","arguments":{"path":"test"}},{"ref":"s1.1"}]
+            "steps":[{"ref":"s1.3"},{"tool":"read","arguments":{"path":"test"}},{"ref":"s1.1"}]
         """, listOf(message))
         val updated = prepared.preparedDefinition(task.definition, listOf(message))
         assertEquals(listOf(prior[2], call, prior[0]), updated.executionPrompts.single().steps)
+        assertEquals(PromptMode.DIRECT, updated.executionPrompts.single().execution)
         assertEquals(task.definition.schedule, updated.schedule)
         val changes = prepared.getValue("task_changes").jsonArray.single().jsonObject
         assertEquals("执行步骤 · 检查", changes.getValue("field").jsonPrimitive.content)
@@ -97,7 +98,7 @@ class AutomationStepSelectionTest {
     @Test fun modeChangeKeepsStepsAndExplicitClearReturnsToAI() {
         val review = update(""""execution":"REVIEW"""").preparedDefinition(task.definition, emptyList())
         assertEquals(prompt.copy(execution = PromptMode.REVIEW), review.executionPrompts.single())
-        val clear = update(""""execution":"AI","steps":[]""").preparedDefinition(task.definition, emptyList())
+        val clear = update(""""steps":[]""").preparedDefinition(task.definition, emptyList())
         assertEquals(TaskExecutionPrompt(prompt.name, prompt.prompt), clear.executionPrompts.single())
     }
 

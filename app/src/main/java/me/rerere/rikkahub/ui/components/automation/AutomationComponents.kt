@@ -266,7 +266,7 @@ private fun ExecutionPromptItem(
                             headlineContent = { Text("执行步骤") },
                             trailingContent = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (entry.steps.isEmpty()) "未录制" else "${entry.steps.size} 步")
+                                    Text(if (entry.steps.isEmpty()) "未添加" else "${entry.steps.size} 步")
                                     Icon(HugeIcons.ArrowRight01, null, Modifier.size(18.dp))
                                 }
                             },

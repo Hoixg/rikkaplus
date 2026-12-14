@@ -1,22 +1,18 @@
 package me.rerere.rikkahub.data.ai.tools
 
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import me.rerere.ai.agent.runPendingTools
-import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.tools.local.ASK_USER_TOOL_NAME
 import me.rerere.rikkahub.data.ai.tools.local.MEDIA_GENERATE_TOOL
+import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.RecordedCall
 import me.rerere.rikkahub.utils.JsonInstant
 
@@ -42,51 +38,6 @@ internal fun List<UIMessagePart>.toolFailed(): Boolean = filterIsInstance<UIMess
         (value("exitCode") ?: value("exit_code"))?.toIntOrNull()?.let { it != 0 } == true ||
         (value("execution_status") ?: value("status"))?.lowercase() in listOf("failed", "error", "cancelled", "timeout")
 }
-
-/** Only the execution delegate appends calls. The model may inspect, prune or move successful calls. */
-internal fun trialTools(
-    tools: List<Tool>,
-    edit: suspend ((List<RecordedCall>) -> List<RecordedCall>) -> List<RecordedCall>,
-): List<Tool> = tools.map { tool ->
-    if (tool.name in excluded) tool else tool.copy(execute = { args ->
-        val output = tool.execute(args)
-        if (args is JsonObject && !output.toolFailed()) {
-            val step = RecordedCall(tool.name, args)
-            if (step.repeatable()) edit { it + step }
-        }
-        output
-    })
-} + Tool(
-    name = "trial_steps",
-    description = "Inspect this trial's recorded calls. action=list, remove (index), move (index, to). Indices start at 1.",
-    parameters = {
-        InputSchema.Obj(buildJsonObject {
-            put("action", buildJsonObject { put("type", "string") })
-            for (key in listOf("index", "to")) put(key, buildJsonObject { put("type", "integer") })
-        }, required = listOf("action"))
-    },
-    systemPrompt = { _, _ ->
-        """This is a real trial of a single Markdown procedure. Execute it using the actual tools.
-            |Successful calls are recorded with literal arguments. Prefer self-contained foreground commands.
-            |Before finishing, use trial_steps to check the recording and remove exploratory, wrong and duplicate calls.
-            |To correct a step, execute the corrected call, then remove the obsolete one and move the new call if needed.
-            |Do not repeat side effects just for recording. Explain any failures or dependencies on transient data.
-            |Only the user can adopt a recording.""".trimMargin()
-    },
-    execute = { args ->
-        val data = args.jsonObject
-        val steps = edit { old ->
-            fun index(key: String) = requireNotNull(data[key]?.jsonPrimitive?.intOrNull?.minus(1)?.takeIf { it in old.indices })
-            when (data["action"]?.jsonPrimitive?.content) {
-                "list" -> old
-                "remove" -> old.toMutableList().apply { removeAt(index("index")) }
-                "move" -> old.toMutableList().apply { add(index("to"), removeAt(index("index"))) }
-                else -> error("Expected list, remove or move")
-            }
-        }
-        listOf(UIMessagePart.Text(JsonInstant.encodeToString(steps)))
-    },
-)
 
 internal data class ReplayResult(val pending: Set<String> = emptySet(), val failure: String? = null)
 
@@ -130,4 +81,30 @@ internal suspend fun replaySteps(
         }
     }
     return ReplayResult()
+}
+
+internal val AutomationRun.handoffMessageId get() = Uuid.parse(id)
+
+internal fun AutomationRun.recordedCallPrefix(procedureIndex: Int? = definition.procedureIndex) =
+    "call_${id.replace("-", "")}_$procedureIndex"
+
+/** Use only this handoff's evidence. Keep tool results in their original chat message on disk. */
+internal fun AutomationRun.handoffHistory(history: List<UIMessage>): List<UIMessage> {
+    val start = history.indexOfLast { it.id == handoffMessageId }
+    if (start < 0) return history
+    val request = history[start]
+    val replay = history.getOrNull(start - 1)
+    val calls = replay?.getTools().orEmpty().filter { it.toolCallId.startsWith("${recordedCallPrefix()}_") }
+    val evidence = buildList {
+        addAll(request.parts)
+        if (calls.isNotEmpty()) {
+            (replay?.parts?.lastOrNull() as? UIMessagePart.Text)?.let { add(it) }
+            add(UIMessagePart.Text("\n以下是已执行步骤返回的数据。"))
+            calls.forEachIndexed { index, call ->
+                add(UIMessagePart.Text("\n${index + 1}. ${call.toolName}\n"))
+                addAll(call.output)
+            }
+        }
+    }
+    return listOf(request.copy(parts = evidence)) + history.drop(start + 1)
 }

@@ -34,16 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.rerere.rikkahub.Screen
-import me.rerere.rikkahub.data.automation.AutomationRepository
 import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RecordedCall
-import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
 import me.rerere.rikkahub.ui.components.automation.AutomationExecutionPromptList
 import me.rerere.rikkahub.ui.components.automation.PromptPanel
@@ -51,10 +47,8 @@ import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
-import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.ui.components.RikkaConfirmDialog
-import org.koin.compose.koinInject
 
 @Composable
 internal fun AutomationTaskOverviewSheet(
@@ -82,10 +76,6 @@ internal fun AutomationTaskOverviewSheet(
 internal fun AutomationExecutionPromptEditor(
     prompts: List<TaskExecutionPrompt>,
     taskId: String,
-    assistantId: String,
-    isNewTask: Boolean,
-    canStart: Boolean,
-    onTrial: (List<TaskExecutionPrompt>, String) -> Unit,
     onChange: (List<TaskExecutionPrompt>) -> Unit,
 ) {
     var selected by rememberSaveable(taskId) { mutableStateOf<Int?>(null) }
@@ -114,11 +104,6 @@ internal fun AutomationExecutionPromptEditor(
         )
         PromptPanel.STEPS -> AutomationStepsSheet(
             prompt = prompts[index],
-            taskId = taskId,
-            assistantId = assistantId,
-            isNewTask = isNewTask,
-            canStart = canStart,
-            onTrial = { onTrial(withPrompt(it), it.name) },
             onConfirm = ::applyPrompt,
             onDismiss = dismiss,
         )
@@ -220,87 +205,21 @@ private fun AutomationMarkdownSheet(
 @Composable
 private fun AutomationStepsSheet(
     prompt: TaskExecutionPrompt,
-    taskId: String,
-    assistantId: String,
-    isNewTask: Boolean,
-    canStart: Boolean,
-    onTrial: (TaskExecutionPrompt) -> Unit,
     onConfirm: (TaskExecutionPrompt) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var confirmTrial by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable(stateSaver = Saver<TaskExecutionPrompt, String>(
         save = { JsonInstant.encodeToString(it) }, restore = { JsonInstant.decodeFromString(it) },
     )) { mutableStateOf(prompt) }
-    val repository = koinInject<AutomationRepository>()
-    val nav = LocalNavController.current
-    val history by remember(taskId) { repository.historyFlow(taskId) }.collectAsStateWithLifecycle(emptyList())
-    val trial = history.firstOrNull {
-        it.definition.trial && it.definition.assistantId == assistantId &&
-            it.definition.procedure?.let { procedure ->
-                procedure.matchesName(prompt.name) && procedure.prompt == prompt.prompt
-            } == true
-    }
-    val recorded = trial?.definition?.procedure?.steps.orEmpty()
-    val canAdopt = trial?.state == RunState.SUCCESS && recorded.isNotEmpty() && recorded != draft.steps
-    var showRecording by rememberSaveable(trial?.id) { mutableStateOf(draft.steps.isEmpty()) }
-    val preview = canAdopt && showRecording
-    if (confirmTrial) AlertDialog(
-        onDismissRequest = { confirmTrial = false },
-        title = { Text("保存任务并试运行？") },
-        text = {
-            Text((if (isNewTask) "新任务先保存为停用状态。" else "将保存当前任务的修改。") +
-                "AI 会在新聊天中真实执行「${prompt.name}」并记录工具参数。删除记录不会撤销已执行的操作。")
-        },
-        confirmButton = {
-            TextButton(enabled = canStart, onClick = { confirmTrial = false; onTrial(draft) }) { Text("保存并试运行") }
-        },
-        dismissButton = { TextButton(onClick = { confirmTrial = false }) { Text("取消") } },
-    )
     AutomationPromptEditorSheet(
         title = "执行步骤",
         onDismiss = onDismiss,
-        confirmLabel = if (preview) "采用试运行步骤" else "完成",
-        onConfirm = {
-            if (preview) {
-                draft = draft.copy(steps = recorded)
-                showRecording = false
-            } else {
-                onConfirm(draft)
-            }
-        },
+        onConfirm = { onConfirm(draft) },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(prompt.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized)
-            TextButton(enabled = canStart, onClick = { confirmTrial = true }) { Text("AI 试运行") }
-        }
-        if (trial != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("试运行${trial.state.label} · ${recorded.size} 步", Modifier.weight(1f))
-                trial.conversationId?.let { id ->
-                    TextButton(onClick = { nav.navigate(Screen.Chat(id)) }) { Text("查看聊天") }
-                }
-            }
-            if (trial.detail.isNotBlank()) {
-                Text(trial.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            if (canAdopt) {
-                TextButton(onClick = { showRecording = !showRecording }) {
-                    Text(when {
-                        !preview -> "查看试运行步骤"
-                        draft.steps.isEmpty() -> "暂不采用"
-                        else -> "返回已选步骤"
-                    })
-                }
-            } else if (trial.state == RunState.SUCCESS && recorded.isEmpty()) {
-                Text("没有可复用的成功调用，请检查试运行聊天。", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        if (preview) {
-            RecordedSteps(recorded)
-        } else if (draft.steps.isEmpty()) {
+        Text(prompt.name, style = MaterialTheme.typography.titleSmallEmphasized)
+        if (draft.steps.isEmpty()) {
             Text(
-                "当前由 AI 执行。试运行并采用步骤后，可选择直接执行或执行后由 AI 复查。",
+                "可以在聊天里让 AI 上传此提示词的执行步骤。",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
@@ -308,16 +227,15 @@ private fun AutomationStepsSheet(
                 options = PromptMode.entries, selected = draft.execution,
                 onSelect = { draft = draft.copy(execution = it) },
             ) { option, selected ->
-                ConnectedChoiceLabel(if (option == PromptMode.REVIEW) "执行后复查" else option.label, selected)
+                ConnectedChoiceLabel(if (option == PromptMode.REVIEW) "AI 接手" else option.label, selected)
             }
             Text(when (draft.execution) {
                 PromptMode.AI -> "由 AI 按任务内容执行，保留已选步骤。"
                 PromptMode.DIRECT -> "按原参数执行已选步骤，沿用工具审批设置。全部提示词均为直接执行时无需请求 AI。"
-                PromptMode.REVIEW -> "先运行步骤，再由 AI 检查实际输出，不重复调用工具。"
+                PromptMode.REVIEW -> "先运行已保存的步骤，再由 AI 根据任务说明和执行结果继续。"
             }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("已选步骤 · ${draft.steps.size}", style = MaterialTheme.typography.labelLarge)
-            RecordedSteps(draft.steps) { position ->
-                showRecording = false
+            Text("${draft.steps.size} 步", style = MaterialTheme.typography.labelLarge)
+            ExecutionSteps(draft.steps) { position ->
                 val remaining = draft.steps.filterIndexed { i, _ -> position != i }
                 draft = draft.copy(steps = remaining, execution = if (remaining.isEmpty()) PromptMode.AI else draft.execution)
             }
@@ -389,7 +307,7 @@ private fun AutomationPromptBody(
 }
 
 @Composable
-private fun RecordedSteps(steps: List<RecordedCall>, remove: ((Int) -> Unit)? = null) {
+private fun ExecutionSteps(steps: List<RecordedCall>, onRemove: (Int) -> Unit) {
     var expanded by remember(steps) { mutableStateOf<Int?>(null) }
     CardGroup {
         steps.forEachIndexed { index, step ->
@@ -401,7 +319,7 @@ private fun RecordedSteps(steps: List<RecordedCall>, remove: ((Int) -> Unit)? = 
                     if (open) SelectionContainer { Text(step.arguments.toString()) }
                     else Text(step.arguments.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
-                trailingContent = remove?.let { { TextButton(onClick = { it(index) }) { Text("移除") } } },
+                trailingContent = { TextButton(onClick = { onRemove(index) }) { Text("删除") } },
             )
         }
     }

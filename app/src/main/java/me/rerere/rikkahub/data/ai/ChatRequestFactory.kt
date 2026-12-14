@@ -30,7 +30,6 @@ import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.mediaToolChatModel
-import me.rerere.rikkahub.data.ai.tools.trialTools
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
 import me.rerere.rikkahub.data.ai.transformers.InputMessageTransformer
@@ -119,7 +118,6 @@ class ChatRequestFactory(
     suspend fun createContext(
         settings: Settings,
         conversation: Conversation,
-        review: Boolean = false,
         onRecordingSelected: ((AutomationRun) -> Unit)? = null,
     ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
@@ -130,7 +128,7 @@ class ChatRequestFactory(
         val assistant = settings.getAssistantOf(conversation)
         val selectedModel = overrideModel ?: settings.getChatModelOf(conversation)
             ?: throw IllegalStateException("No chat model selected")
-        val model = if (review) selectedModel.copy(tools = emptySet()) else mediaToolChatModel(
+        val model = mediaToolChatModel(
             selectedModel,
             LocalToolOption.MediaCreation in assistant.localTools && ModelAbility.TOOL in selectedModel.abilities
         )
@@ -145,7 +143,7 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = if (review) emptyList() else chatToolFactory.createTools(
+            tools = chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
                 model = model,
@@ -153,11 +151,7 @@ class ChatRequestFactory(
                 workspaceCwd = conversation.workspaceCwd,
                 onRecordingSelected = onRecordingSelected,
                 getMessages = { toolMessages.value },
-            ).let { tools ->
-                if (scheduled?.definition?.trial == true) {
-                    trialTools(tools) { edit -> checkNotNull(automationRepository).editTrial(scheduled.id, edit) }
-                } else tools
-            },
+            ),
             toolMessages = toolMessages,
         )
     }

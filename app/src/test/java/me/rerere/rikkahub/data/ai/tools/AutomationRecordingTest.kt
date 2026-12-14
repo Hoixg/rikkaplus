@@ -1,20 +1,21 @@
 package me.rerere.rikkahub.data.ai.tools
 
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
-import me.rerere.ai.agent.runPendingTools
+import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RecordedCall
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
-import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,26 +80,18 @@ class AutomationRecordingTest {
         assertEquals(null, mixed.copy(procedureIndex = 0).nextProcedure())
     }
 
-    @Test fun trialDoesNotReuseStepsOrAdvanceToOtherPrompts() {
-        val mixed = definition.copy(
-            mode = TaskMode.FOLLOW_UP, resetContextBeforeRun = true, allowedTriggerTaskIds = setOf("B"),
-            executionPrompts = listOf(entry, TaskExecutionPrompt("分析", "分析")),
+    @Test fun previousTrialSnapshotStillDecodes() {
+        val snapshot = JsonInstant.decodeFromString<TaskDefinition>(
+            """{"trial":true,"procedureIndex":0,"executionPrompts":[{"name":"检查","prompt":"检查记录"}]}"""
         )
-        val trial = mixed.forRun(entry.name)
-        assertTrue(trial.trial)
-        assertFalse(trial.canSelectRecording)
-        assertEquals(null, trial.nextProcedure())
-        assertEquals(TaskMode.NEW_CHAT, trial.mode)
-        assertFalse(trial.resetContextBeforeRun)
-        assertTrue(trial.allowedTriggerTaskIds.isEmpty())
-        assertEquals(listOf(TaskExecutionPrompt(entry.name, entry.prompt)), trial.executionPrompts)
+        assertEquals(TaskExecutionPrompt("检查", "检查记录"), snapshot.procedure)
+        assertEquals(null, snapshot.nextProcedure())
     }
 
     @Test fun modelCannotForgeCallsOrReadRecordedParameters() {
         val fake = json("""{"definition":{"trial":true,"procedureIndex":0,"executionPrompts":[
             {"name":"检查","prompt":"改写","execution":"DIRECT","steps":[{"tool":"fake","arguments":{}}]}]}}""")
         val edited = resolveAutomationDefinition(fake, definition, "assistant")
-        assertFalse(edited.trial)
         assertEquals(null, edited.procedureIndex)
         assertEquals(TaskExecutionPrompt("检查", "改写"), edited.executionPrompts.single())
         assertEquals(entry, resolveAutomationDefinition(json("""{"definition":{"name":"新任务"}}"""), definition, "assistant")
@@ -108,43 +101,6 @@ class AutomationRecordingTest {
         val restored = JsonInstant.decodeFromJsonElement<TaskDefinition>(view).preserveRecordings(definition)
         assertEquals(definition, restored)
         restored.validateContent()
-    }
-
-    @Test fun trialRecordsActualSuccessAndAllowsCorrection() = runBlocking {
-        var recorded = emptyList<RecordedCall>()
-        val tools = trialTools(listOf(
-            Tool("read", "") { listOf(UIMessagePart.Text("ok")) },
-            Tool("bad", "") { listOf(UIMessagePart.Text("""{"exitCode":2}""")) },
-            Tool("scheduled_task", "") { listOf(UIMessagePart.Text("ok")) },
-        )) { apply -> apply(recorded).also { recorded = it } }.associateBy { it.name }
-        val corrected = json("""{"path":"fixed"}""")
-        tools.getValue("bad").execute(args)
-        tools.getValue("scheduled_task").execute(args)
-        tools.getValue("read").execute(args)
-        tools.getValue("read").execute(corrected)
-        assertEquals(listOf(call, call.copy(arguments = corrected)), recorded)
-        val editor = tools.getValue("trial_steps")
-        editor.execute(json("""{"action":"move","index":2,"to":1}"""))
-        editor.execute(json("""{"action":"remove","index":2}"""))
-        assertEquals(listOf(call.copy(arguments = corrected)), recorded)
-        assertTrue(runCatching { editor.execute(json("""{"action":"append"}""")) }.isFailure)
-    }
-
-    @Test fun trialOnlyRecordsCallsThatActuallyRan() = runBlocking {
-        var recorded = emptyList<RecordedCall>()
-        val tools = trialTools(listOf(
-            Tool("read", "", needsApproval = { true }) { listOf(UIMessagePart.Text("ok")) },
-            Tool("termux_run_command", "") { listOf(UIMessagePart.Text("running")) },
-        )) { update -> update(recorded).also { recorded = it } }
-        val callPart = UIMessagePart.Tool("id", "read", args.toString())
-        var message = assistant().copy(parts = listOf(callPart))
-        assertEquals(setOf("id"), runPendingTools(message, tools) { message = it })
-        assertTrue(recorded.isEmpty())
-        runPendingTools(message.copy(parts = listOf(callPart.copy(approvalState = ToolApprovalState.Denied("no")))), tools) {}
-        tools.last { it.name == "termux_run_command" }.execute(json("""{"background":true}"""))
-        assertTrue(recorded.isEmpty())
-        runPendingTools(message.copy(parts = listOf(callPart.copy(approvalState = ToolApprovalState.Approved))), tools) {}
-        assertEquals(listOf(call), recorded)
     }
 
     @Test fun mismatchedApprovalCannotBeReusedByAnotherRun() = runBlocking {
@@ -206,6 +162,48 @@ class AutomationRecordingTest {
         assertEquals(listOf("read", "write"), seen)
         assertEquals(checks, reply.getTools().take(2))
         assertTrue(reply.getTools().all { it.isExecuted })
+    }
+
+    @Test fun handoffCanReadReferencedPromptsAndResumeWithTheSameRecordedEvidence() {
+        val review = entry.copy(
+            execution = PromptMode.REVIEW,
+            prompt = "失败时读取「补跑」。确认恢复后结束。",
+        )
+        val fallback = entry.copy(name = "补跑", prompt = "检查失败项目并补跑")
+        val selected = definition.copy(
+            executionPrompts = listOf(fallback, review, TaskExecutionPrompt("其他", "其他流程")),
+        ).forRun().selectRecording(review.name)
+        val run = AutomationRun(Uuid.random().toString(), "task", selected, 0L, false)
+        val instructions = automationPromptInstructions(selected)
+        assertTrue(instructions.contains(selected.prompt))
+        assertTrue(instructions.contains(review.name))
+        assertTrue(instructions.contains(fallback.name))
+        assertFalse(instructions.contains(review.prompt))
+        assertTrue(instructions.contains("action=read_prompt"))
+        assertFalse(instructions.contains(fallback.prompt))
+        assertFalse(instructions.contains("其他流程"))
+        assertEquals(review.prompt, readAutomationPrompt(selected, review.name).getValue("prompt").jsonPrimitive.content)
+        val fallbackBody = readAutomationPrompt(selected, "补跑")
+        assertEquals(fallback.prompt, fallbackBody.getValue("prompt").jsonPrimitive.content)
+        assertEquals(setOf("name", "prompt"), fallbackBody.keys)
+        assertFalse(selected.canSelectRecording)
+        assertEquals(null, selected.nextProcedure())
+        assertTrue(runCatching { readAutomationPrompt(selected, "另一项任务") }.isFailure)
+
+        val before = UIMessagePart.Tool("old_run_0", "read", "{}", output = listOf(UIMessagePart.Text("旧结果")))
+        val result = UIMessagePart.Tool("${run.recordedCallPrefix()}_0", "read", "{}", output = listOf(UIMessagePart.Text("当前结果")))
+        val replay = assistant().copy(parts = listOf(before, result))
+        val handoff = UIMessage.user("请接手").copy(id = run.handoffMessageId)
+        val approval = assistant().copy(parts = listOf(UIMessagePart.Tool(
+            "next", "check", "{}", approvalState = ToolApprovalState.Approved,
+        )))
+        val initial = run.handoffHistory(listOf(replay, handoff))
+        val resumed = run.handoffHistory(listOf(replay, handoff, approval))
+        assertEquals(initial.single(), resumed.first())
+        assertTrue(initial.single().toText().contains("当前结果"))
+        assertFalse(initial.single().toText().contains("旧结果"))
+        assertEquals(approval, resumed.last())
+        assertEquals("请接手", handoff.toText())
     }
 
     @Test fun replayStopsOnFailureDenialMissingToolOrCancellation() = runBlocking {

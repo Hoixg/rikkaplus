@@ -74,7 +74,6 @@ internal fun AutomationHistorySheet(taskId: String, name: String?, repository: A
                         ) {
                             Column(Modifier.weight(1f)) {
                                 val mode = when {
-                                    run.definition.trial -> "AI 试运行 · ${run.definition.procedure?.name.orEmpty()}"
                                     run.manual -> "立即执行"
                                     else -> "定时执行"
                                 }

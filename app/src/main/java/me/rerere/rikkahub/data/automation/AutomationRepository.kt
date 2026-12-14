@@ -67,7 +67,7 @@ class AutomationRepository(
     suspend fun save(id: String, definition: TaskDefinition, enabled: Boolean?, revision: String? = null): String {
         recover()
         Uuid.parse(id)
-        require(!definition.trial && definition.procedureIndex == null)
+        require(definition.procedureIndex == null)
         validate(definition)
         return lock.withLock {
             val now = System.currentTimeMillis()
@@ -120,7 +120,6 @@ class AutomationRepository(
         requestId: String = Uuid.random().toString(),
         dueAt: Long? = null,
         triggeredByRunId: String? = null,
-        trialName: String? = null,
     ): AutomationRun? {
         recover()
         val result = lock.withLock {
@@ -140,7 +139,7 @@ class AutomationRepository(
                     val next = task.definition.schedule.next(System.currentTimeMillis(), task.createdAt)
                     dao.put(task.copy(nextRunAt = next, enabled = next != null))
                 }
-                val run = AutomationRun(requestId, id, definition.forRun(trialName), dueAt ?: System.currentTimeMillis(), dueAt == null)
+                val run = AutomationRun(requestId, id, definition.forRun(), dueAt ?: System.currentTimeMillis(), dueAt == null)
                 val recorded = if (active == null) run else run.ended(RunState.SKIPPED, "上一次执行尚未结束")
                 dao.put(recorded)
                 dao.prune(id)
@@ -174,17 +173,6 @@ class AutomationRepository(
     internal suspend fun advance(id: String): TaskDefinition? = lock.withLock {
         val run = requireNotNull(dao.run(id)?.takeIf { it.state == RunState.RUNNING })
         run.definition.nextProcedure()?.also { dao.put(run.copy(definition = it)) }
-    }
-
-    internal suspend fun editTrial(
-        id: String,
-        edit: (List<RecordedCall>) -> List<RecordedCall>,
-    ): List<RecordedCall> = lock.withLock {
-        val run = requireNotNull(dao.run(id)?.takeIf { it.state == RunState.RUNNING && it.definition.trial })
-        val entry = run.definition.executionPrompts.single()
-        val updated = entry.copy(steps = edit(entry.steps))
-        if (updated != entry) dao.put(run.copy(definition = run.definition.copy(executionPrompts = listOf(updated))))
-        updated.steps
     }
 
     suspend fun finish(id: String, state: RunState, detail: String = "", generationMs: Long = 0): AutomationRun? = lock.withLock {

@@ -25,10 +25,10 @@ private const val PAGE_SIZE = 20
 internal fun recordingSchema() = buildJsonObject {
     fun field(type: String) = buildJsonObject { put("type", type) }
     put("type", "array")
-    put("description", "create/update: one entry per affected named prompt. Omit steps to keep an unchanged recording, or send [] with AI to clear it.")
+    put("description", "create/update: one entry per affected named prompt. Omit steps to keep the saved list, or send [] to clear it. Omit execution to keep the current mode. Clearing all steps defaults to AI.")
     put("items", buildJsonObject {
         put("type", "object")
-        put("required", buildJsonArray { add("prompt_name"); add("execution") })
+        put("required", buildJsonArray { add("prompt_name") })
         put("properties", buildJsonObject {
             put("prompt_name", field("string"))
             put("execution", buildJsonObject {
@@ -127,10 +127,10 @@ internal fun TaskDefinition.withRecordingSelection(
         val index = prompts.indexOfFirst { it.matchesName(name) }
         require(index >= 0 && changed.add(index)) { "执行提示词不存在或重复：$name" }
         val entry = prompts[index]
-        val mode = requireNotNull(PromptMode.entries.find { it.name == row["execution"]?.jsonPrimitive?.content }) {
-            "请选择 AI、DIRECT 或 REVIEW"
-        }
         val steps = row["steps"]?.jsonArray?.map { available.getValue(it.jsonObject) } ?: entry.steps
+        val mode = row["execution"]?.jsonPrimitive?.content?.let { value ->
+            requireNotNull(PromptMode.entries.find { it.name == value }) { "请选择 AI、DIRECT 或 REVIEW" }
+        } ?: if (steps.isEmpty()) PromptMode.AI else entry.execution
         require(steps.isNotEmpty() || mode == PromptMode.AI) { "请先执行工具，再通过 list_steps 选择成功记录" }
         prompts[index] = entry.copy(execution = mode, steps = steps)
     }
