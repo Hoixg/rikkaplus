@@ -351,12 +351,6 @@ class WorkspaceRepository(
         overwrite: Boolean,
     ): WorkspaceFileEntry = withBackend(id) { it.writeText(path, text, overwrite) }
 
-    suspend fun createDirectory(
-        id: String,
-        area: WorkspaceStorageArea,
-        path: String,
-    ): WorkspaceFileEntry = withBackend(id) { it.createDirectory(area, path) }
-
     /**
      * 读取文本用于应用内预览/编辑, 支持两个存储区.
      * FILES 区走 [WorkspaceBackend.readText] (自带大小保护); LINUX 区通过 exportFile 读入内存,
@@ -389,6 +383,12 @@ class WorkspaceRepository(
         fileName: String,
         inputStream: InputStream,
     ): WorkspaceFileEntry = withBackend(id) { it.importFile(area, destinationPath, fileName, inputStream) }
+
+    suspend fun createDirectory(
+        id: String,
+        area: WorkspaceStorageArea,
+        path: String,
+    ): WorkspaceFileEntry = withBackend(id) { it.createDirectory(area, path) }
 
     /** 宿主机上可直接访问的文件; 没有本地落点的工作区返回 null */
     suspend fun resolveFile(

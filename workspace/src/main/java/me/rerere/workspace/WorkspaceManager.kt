@@ -169,12 +169,6 @@ class WorkspaceManager(
         charset: Charset = StandardCharsets.UTF_8,
     ): WorkspaceFileEntry = fileSystem.writeText(filesDir(root), path, text, overwrite, charset)
 
-    fun createDirectory(
-        root: String,
-        path: String,
-        area: WorkspaceStorageArea = WorkspaceStorageArea.FILES,
-    ): WorkspaceFileEntry = readEnvironment(root) { fileSystem.createDirectory(areaDir(root, area), path) }
-
     fun importFile(
         root: String,
         destinationPath: String,
@@ -185,6 +179,14 @@ class WorkspaceManager(
         val areaRoot = areaDir(root, area)
         val targetPath = if (destinationPath.isBlank()) fileName else "$destinationPath/$fileName"
         fileSystem.importBytes(areaRoot, targetPath, inputStream)
+    }
+
+    fun createDirectory(
+        root: String,
+        path: String,
+        area: WorkspaceStorageArea = WorkspaceStorageArea.FILES,
+    ): WorkspaceFileEntry = readEnvironment(root) {
+        fileSystem.createDirectory(areaDir(root, area), path)
     }
 
     fun fileSize(
@@ -460,6 +462,9 @@ class WorkspaceMountUnavailableException(
     "Mounted directories are unavailable (missing, or storage permission not granted): " +
         targets.joinToString() + ". Fix or remove them in the workspace settings."
 )
+
+/** 新建的目标已存在; 消息是英文, 界面自行本地化 */
+class WorkspacePathExistsException(path: String) : IllegalArgumentException("Path already exists: $path")
 
 /** Rootfs 内绝对路径在宿主机上的落点 */
 data class RootfsLocation(

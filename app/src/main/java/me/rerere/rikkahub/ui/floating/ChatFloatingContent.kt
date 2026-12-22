@@ -152,7 +152,7 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
 
     val logoShape = logoMorphShape(shapePosition.value, extraRotation = spin.value)
 
-    // 不用 Surface：它会吃掉触摸事件，拖动交给 FloatingX 处理
+    // 不用 Surface：它会吃掉触摸事件，拖动由悬浮窗处理
     Box(modifier = Modifier.padding(6.dp)) {
         Box(
             modifier = Modifier

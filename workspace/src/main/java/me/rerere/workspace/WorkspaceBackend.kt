@@ -27,8 +27,6 @@ interface WorkspaceBackend {
     /** 写入文件区内的文本 */
     fun writeText(path: String, text: String, overwrite: Boolean): WorkspaceFileEntry
 
-    fun createDirectory(area: WorkspaceStorageArea, path: String): WorkspaceFileEntry
-
     /** 导入文件, 目标已存在时自动改名 */
     fun importFile(
         area: WorkspaceStorageArea,
@@ -36,6 +34,9 @@ interface WorkspaceBackend {
         fileName: String,
         inputStream: InputStream,
     ): WorkspaceFileEntry
+
+    /** 新建目录, 父目录必须已存在; 同名文件或目录已存在时报错 */
+    fun createDirectory(area: WorkspaceStorageArea, path: String): WorkspaceFileEntry
 
     fun fileSize(area: WorkspaceStorageArea, path: String): Long
 

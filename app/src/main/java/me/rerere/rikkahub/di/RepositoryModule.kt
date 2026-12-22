@@ -27,7 +27,7 @@ val repositoryModule = module {
     single { me.rerere.rikkahub.data.automation.AutomationRepository(get(), get(), get(), get()) }
 
     single {
-        ConversationRepository(get(), get(), get(), get(), get(), get())
+        ConversationRepository(get(), get(), get(), get(), get(), get(), get())
     }
 
     single {

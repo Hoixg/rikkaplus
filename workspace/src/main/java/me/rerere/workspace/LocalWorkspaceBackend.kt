@@ -31,11 +31,6 @@ class LocalWorkspaceBackend(
         return manager.writeText(root, path, text, overwrite)
     }
 
-    override fun createDirectory(area: WorkspaceStorageArea, path: String): WorkspaceFileEntry {
-        manager.ensureWorkspace(root)
-        return manager.createDirectory(root, path, area)
-    }
-
     override fun importFile(
         area: WorkspaceStorageArea,
         destinationPath: String,
@@ -44,6 +39,11 @@ class LocalWorkspaceBackend(
     ): WorkspaceFileEntry {
         manager.ensureWorkspace(root)
         return manager.importFile(root, destinationPath, area, fileName, inputStream)
+    }
+
+    override fun createDirectory(area: WorkspaceStorageArea, path: String): WorkspaceFileEntry {
+        manager.ensureWorkspace(root)
+        return manager.createDirectory(root, path, area)
     }
 
     override fun fileSize(area: WorkspaceStorageArea, path: String): Long =
