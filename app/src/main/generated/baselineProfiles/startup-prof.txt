@@ -50736,13 +50736,6 @@ Lme/rerere/rikkahub/data/db/dao/MessageNodeDAO_Impl$Companion;
 SPLme/rerere/rikkahub/data/db/dao/MessageNodeDAO_Impl$Companion;-><init>()V
 SPLme/rerere/rikkahub/data/db/dao/MessageNodeDAO_Impl$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 SPLme/rerere/rikkahub/data/db/dao/MessageNodeDAO_Impl$Companion;->getRequiredConverters()Ljava/util/List;
-Lme/rerere/rikkahub/data/db/dao/TranslationHistoryDAO;
-Lme/rerere/rikkahub/data/db/dao/TranslationHistoryDAO_Impl;
-SPLme/rerere/rikkahub/data/db/dao/TranslationHistoryDAO_Impl;-><clinit>()V
-Lme/rerere/rikkahub/data/db/dao/TranslationHistoryDAO_Impl$Companion;
-SPLme/rerere/rikkahub/data/db/dao/TranslationHistoryDAO_Impl$Companion;-><init>()V
-SPLme/rerere/rikkahub/data/db/dao/TranslationHistoryDAO_Impl$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-SPLme/rerere/rikkahub/data/db/dao/TranslationHistoryDAO_Impl$Companion;->getRequiredConverters()Ljava/util/List;
 Lme/rerere/rikkahub/data/db/dao/UsageRecordDAO;
 Lme/rerere/rikkahub/data/db/dao/UsageRecordDAO_Impl;
 SPLme/rerere/rikkahub/data/db/dao/UsageRecordDAO_Impl;-><clinit>()V
@@ -51473,7 +51466,6 @@ SPLme/rerere/rikkahub/data/repository/MemoryRepository;-><init>(Lme/rerere/rikka
 Lme/rerere/rikkahub/data/repository/MemoryRepository$Companion;
 SPLme/rerere/rikkahub/data/repository/MemoryRepository$Companion;-><init>()V
 SPLme/rerere/rikkahub/data/repository/MemoryRepository$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-Lme/rerere/rikkahub/data/repository/TranslationHistoryRepository;
 Lme/rerere/rikkahub/data/repository/WorkspaceRepository;
 SPLme/rerere/rikkahub/data/repository/WorkspaceRepository;-><clinit>()V
 SPLme/rerere/rikkahub/data/repository/WorkspaceRepository;-><init>(Lme/rerere/rikkahub/data/db/dao/WorkspaceDAO;Lme/rerere/workspace/WorkspaceManager;Lme/rerere/workspace/RootfsInstaller;Lme/rerere/rikkahub/data/datastore/SettingsStore;Lme/rerere/workspace/ssh/SshConnectionPool;)V
@@ -54942,7 +54934,6 @@ Lme/rerere/rikkahub/ui/pages/search/SearchVM;
 Lme/rerere/rikkahub/ui/pages/setting/SettingVM;
 Lme/rerere/rikkahub/ui/pages/share/handler/ShareHandlerVM;
 Lme/rerere/rikkahub/ui/pages/stats/StatsVM;
-Lme/rerere/rikkahub/ui/pages/translator/TranslatorVM;
 Lme/rerere/rikkahub/ui/theme/ChatFontKt;
 SPLme/rerere/rikkahub/ui/theme/ChatFontKt;-><clinit>()V
 SPLme/rerere/rikkahub/ui/theme/ChatFontKt;->ChatFontProvider$lambda$0(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;

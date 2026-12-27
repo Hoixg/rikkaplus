@@ -48,7 +48,6 @@ import me.rerere.hugeicons.stroke.ChartColumn
 import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.ImageToVideo
 import me.rerere.hugeicons.stroke.InLove
-import me.rerere.hugeicons.stroke.LanguageCircle
 import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.TransactionHistory
@@ -156,9 +155,6 @@ fun ProfilePage(vm: ProfileVM = koinViewModel()) {
                 }
                 entry(HugeIcons.Image02, labelRes = R.string.chat_page_menu_image_generation) {
                     navController.navigate(Screen.ImageGen)
-                }
-                entry(HugeIcons.LanguageCircle, labelRes = R.string.chat_page_menu_ai_translator) {
-                    navController.navigate(Screen.Translator)
                 }
             }
         }

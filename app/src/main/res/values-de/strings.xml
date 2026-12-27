@@ -246,7 +246,6 @@
   <string name="chat_page_export_share_via">Teilen über</string>
   <string name="chat_page_export_success">Exportiert nach %1$s</string>
   <string name="chat_page_history">Chat-Verlauf</string>
-  <string name="chat_page_menu_ai_translator">KI-Übersetzer</string>
   <string name="chat_page_menu_image_generation">Bildgenerierung</string>
   <string name="chat_page_message_count">%d Nachrichten</string>
   <string name="chat_page_move_to_assistant">Zum Assistenten verschieben</string>
@@ -1047,8 +1046,6 @@
   <string name="skills_page_repo_url_label">Repository-URL</string>
   <string name="skills_page_save">Speichern</string>
   <string name="skills_page_save_failed">Speichern fehlgeschlagen, bitte das Skill-Format prüfen</string>
-  <string name="translator_page_title">Übersetzer</string>
-  <string name="translator_page_translate">Übersetzen</string>
   <string name="tts">TTS</string>
   <string name="unpin_chat">Chat loslösen</string>
   <string name="update_card_check_failed">Updateprüfung fehlgeschlagen</string>
@@ -1092,9 +1089,6 @@
   <string name="translation_clear">Übersetzung löschen</string>
   <string name="translation_language_selection_title">Übersetzungssprache auswählen</string>
   <string name="translation_text">Übersetzung</string>
-  <string name="translator_page_cancel">Abbrechen</string>
-  <string name="translator_page_input_placeholder">Text zum Übersetzen eingeben...</string>
-  <string name="translator_page_result_placeholder">Das Übersetzungsergebnis wird hier angezeigt</string>
   <string name="workspace_detail_tool_read_file">Datei lesen</string>
   <string name="workspace_detail_tool_write_file">Datei schreiben</string>
   <string name="workspace_detail_tool_edit_file">Datei bearbeiten</string>
@@ -1489,16 +1483,6 @@
   <string name="setting_provider_page_context_length">Kontextlänge</string>
   <string name="setting_provider_page_context_length_custom">Benutzerdefiniert</string>
   <string name="setting_media_page_asset_storage">Asset-Speicher</string>
-  <string name="translator_page_error">Übersetzung fehlgeschlagen</string>
-  <string name="translator_page_model_missing">Kein Übersetzungsmodell ausgewählt. Tippe oben rechts, um eines auszuwählen.</string>
-  <string name="translator_page_char_count">%1$d Zeichen</string>
-  <string name="translator_page_clear_input">Eingabe löschen</string>
-  <string name="translator_page_paste">Einfügen</string>
-  <string name="translator_page_use_as_input">Als Eingabe verwenden</string>
-  <string name="translator_page_history">Übersetzungsverlauf</string>
-  <string name="translator_page_clear_history">Leeren</string>
-  <string name="translator_page_clear_history_title">Übersetzungsverlauf leeren</string>
-  <string name="translator_page_clear_history_message">Alle Übersetzungseinträge werden gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
   <string name="setting_display_page_enable_quote_highlight_title">Zitierten Text hervorheben</string>
   <string name="setting_display_page_enable_quote_highlight_desc">Text in Anführungszeichen mit der Themenfarbe einfärben, damit Dialoge von Figuren besser auffallen</string>
   <string name="workspace_detail_copy_path">Pfad kopieren</string>

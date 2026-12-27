@@ -236,7 +236,6 @@
   <string name="chat_page_export_share_via">แชร์ผ่าน</string>
   <string name="chat_page_export_success">ส่งออกไปยัง %1$s แล้ว</string>
   <string name="chat_page_history">ประวัติแชท</string>
-  <string name="chat_page_menu_ai_translator">ตัวแปลด้วย AI</string>
   <string name="chat_page_menu_image_generation">การสร้างรูปภาพ</string>
   <string name="chat_page_message_count">%d ข้อความ</string>
   <string name="chat_page_move_to_assistant">ย้ายไปยังผู้ช่วย</string>
@@ -1071,8 +1070,6 @@
   <string name="theme_name_ocean">น้ำเงินมหาสมุทร</string>
   <string name="theme_name_sakura">ชมพูซากุระ</string>
   <string name="theme_name_spring">เขียวทุ่งหญ้า</string>
-  <string name="translator_page_title">ตัวแปลภาษา</string>
-  <string name="translator_page_translate">แปลภาษา</string>
   <string name="tts">TTS</string>
   <string name="unpin_chat">เลิกปักหมุดแชท</string>
   <string name="update_card_check_failed">ตรวจสอบการอัปเดตไม่สำเร็จ</string>
@@ -1108,9 +1105,6 @@
   <string name="translation_clear">ล้างคำแปล</string>
   <string name="translation_language_selection_title">เลือกภาษาที่จะแปล</string>
   <string name="translation_text">คำแปล</string>
-  <string name="translator_page_cancel">ยกเลิก</string>
-  <string name="translator_page_input_placeholder">ป้อนข้อความที่จะแปล...</string>
-  <string name="translator_page_result_placeholder">ผลการแปลจะแสดงที่นี่</string>
   <string name="workspace_detail_name">ชื่อ</string>
   <string name="workspace_detail_shell_status">สถานะ Shell</string>
   <string name="workspace_detail_loading">กำลังโหลด</string>
@@ -1503,16 +1497,6 @@
   <string name="setting_media_page_provider_type">ประเภทผู้ให้บริการ</string>
   <string name="setting_provider_page_context_length_custom">กำหนดเอง</string>
   <string name="setting_media_page_asset_storage">พื้นที่จัดเก็บแอสเซ็ต</string>
-  <string name="translator_page_error">การแปลล้มเหลว</string>
-  <string name="translator_page_model_missing">ยังไม่ได้เลือกโมเดลสำหรับการแปล แตะที่มุมขวาบนเพื่อเลือก</string>
-  <string name="translator_page_char_count">%1$d ตัวอักษร</string>
-  <string name="translator_page_clear_input">ล้างข้อมูลที่ป้อน</string>
-  <string name="translator_page_paste">วาง</string>
-  <string name="translator_page_use_as_input">ใช้เป็นข้อมูลที่ป้อน</string>
-  <string name="translator_page_history">ประวัติการแปล</string>
-  <string name="translator_page_clear_history">ล้าง</string>
-  <string name="translator_page_clear_history_title">ล้างประวัติการแปล</string>
-  <string name="translator_page_clear_history_message">บันทึกการแปลทั้งหมดจะถูกลบ ไม่สามารถกู้คืนได้</string>
   <string name="setting_display_page_enable_quote_highlight_title">ไฮไลต์ข้อความในเครื่องหมายคำพูด</string>
   <string name="setting_display_page_enable_quote_highlight_desc">ระบายสีข้อความภายในเครื่องหมายคำพูดด้วยสีธีม เพื่อให้บทสนทนาของตัวละครเด่นชัดขึ้น</string>
   <string name="workspace_detail_copy_path">คัดลอกพาธ</string>

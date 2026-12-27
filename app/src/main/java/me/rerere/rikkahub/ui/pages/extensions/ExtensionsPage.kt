@@ -15,15 +15,15 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.rikkahub.R
-import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Book03
+import me.rerere.hugeicons.stroke.CalendarClock
 import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.File02
 import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.McpServer
 import me.rerere.hugeicons.stroke.Puzzle
 import me.rerere.hugeicons.stroke.Zap
+import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
@@ -88,8 +88,8 @@ fun ExtensionsPage() {
                     )
                     item(
                         onClick = { navController.navigate(Screen.Automation) },
-                        leadingContent = { CardGroupIcon(HugeIcons.Calendar03, containerColor = containerColor, contentColor = contentColor) },
-                        headlineContent = { Text("定时任务") },
+                        leadingContent = { CardGroupIcon(HugeIcons.CalendarClock, containerColor = containerColor, contentColor = contentColor) },
+                        headlineContent = { Text(stringResource(R.string.automation_title)) },
                         supportingContent = { Text("安排助手定时执行，查看运行状态与聊天结果") },
                     )
                     item(

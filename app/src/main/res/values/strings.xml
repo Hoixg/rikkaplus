@@ -266,7 +266,6 @@
   <string name="chat_page_export_share_via">Share via</string>
   <string name="chat_page_export_success">Exported to %1$s</string>
   <string name="chat_page_history">Chat History</string>
-  <string name="chat_page_menu_ai_translator">AI Translator</string>
   <string name="chat_page_menu_image_generation">Image Generation</string>
   <string name="chat_page_message_count">%d messages</string>
   <string name="chat_page_move_to_assistant">Move to Assistant</string>
@@ -1076,11 +1075,6 @@
   <string name="translation_clear">Clear Translation</string>
   <string name="translation_language_selection_title">Select Translation Language</string>
   <string name="translation_text">Translation</string>
-  <string name="translator_page_cancel">Cancel</string>
-  <string name="translator_page_input_placeholder">Enter text to translate...</string>
-  <string name="translator_page_result_placeholder">Translation result will be shown here</string>
-  <string name="translator_page_title">Translator</string>
-  <string name="translator_page_translate">Translate</string>
   <string name="tts">TTS</string>
   <string name="unpin_chat">Unpin the Chat</string>
   <string name="update_card_check_failed">Check update failed</string>
@@ -1536,16 +1530,6 @@
   <string name="setting_provider_page_context_length">Context Length</string>
   <string name="setting_provider_page_context_length_custom">Custom</string>
   <string name="setting_media_page_asset_storage">Asset Storage</string>
-  <string name="translator_page_error">Translation failed</string>
-  <string name="translator_page_model_missing">No translation model selected. Tap the top-right corner to choose one.</string>
-  <string name="translator_page_char_count">%1$d characters</string>
-  <string name="translator_page_clear_input">Clear input</string>
-  <string name="translator_page_paste">Paste</string>
-  <string name="translator_page_use_as_input">Use as input</string>
-  <string name="translator_page_history">Translation history</string>
-  <string name="translator_page_clear_history">Clear</string>
-  <string name="translator_page_clear_history_title">Clear translation history</string>
-  <string name="translator_page_clear_history_message">All translation records will be deleted. This cannot be undone.</string>
   <string name="setting_display_page_enable_quote_highlight_title">Highlight Quoted Text</string>
   <string name="setting_display_page_enable_quote_highlight_desc">Color text inside quotation marks with the theme color to make character dialogue stand out</string>
   <string name="workspace_detail_copy_path">Copy path</string>
@@ -1936,6 +1920,7 @@
   <string name="setting_display_page_chat_scroll_mode_desc">Keep your message at the top, or scroll along with the reply</string>
   <string name="setting_display_page_chat_scroll_mode_pin">Pin my message</string>
   <string name="setting_display_page_chat_scroll_mode_follow">Follow reply</string>
+  <string name="automation_title">Scheduled tasks</string>
   <string name="automation_settings_title">Scheduled task settings</string>
   <string name="automation_ai_approval_title">AI operation approvals</string>
   <string name="automation_ai_approval_create">Create scheduled tasks</string>

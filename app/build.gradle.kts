@@ -32,7 +32,6 @@ android {
 
         val appPackageName = requireNotNull(applicationId)
         resValue("string", "shortcut_target_package", appPackageName)
-        resValue("string", "shortcut_translate_action", "$appPackageName.action.TRANSLATE")
         resValue("string", "shortcut_media_creation_action", "$appPackageName.action.MEDIA_CREATION")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -81,7 +80,6 @@ android {
             manifestPlaceholders["appLabel"] = "RikkaPlus Debug"
             val appPackageName = "${defaultConfig.applicationId}.debug"
             resValue("string", "shortcut_target_package", appPackageName)
-            resValue("string", "shortcut_translate_action", "$appPackageName.action.TRANSLATE")
             resValue("string", "shortcut_media_creation_action", "$appPackageName.action.MEDIA_CREATION")
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")

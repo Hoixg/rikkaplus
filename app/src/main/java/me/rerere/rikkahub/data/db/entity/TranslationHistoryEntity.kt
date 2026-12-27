@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * 翻译页的一条翻译记录，翻译成功后写入，只保留最近的若干条。
+ * 旧版独立翻译页的历史表，用于保留已有数据库中的记录。
  */
 @Entity(
     tableName = "translation_history",

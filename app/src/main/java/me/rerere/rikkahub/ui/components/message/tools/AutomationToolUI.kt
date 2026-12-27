@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Calendar03
+import me.rerere.hugeicons.stroke.CalendarClock
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Clock01
 import me.rerere.hugeicons.stroke.Delete01
@@ -62,7 +62,7 @@ object AutomationToolUI : ToolUIRenderer {
         "delete" -> HugeIcons.Delete01
         "run", AUTOMATION_RUN_PROMPT -> HugeIcons.Play
         "cancel" -> HugeIcons.Cancel01
-        else -> HugeIcons.Calendar03
+        else -> HugeIcons.CalendarClock
     }
 
     @Composable

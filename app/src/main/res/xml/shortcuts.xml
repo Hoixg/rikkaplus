@@ -14,17 +14,6 @@
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
     <shortcut
-        android:shortcutId="translator"
-        android:enabled="true"
-        android:icon="@drawable/ic_translate"
-        android:shortcutShortLabel="@string/translator_page_title"
-        android:shortcutLongLabel="@string/translator_page_title">
-        <intent
-            android:action="@string/shortcut_translate_action"
-            android:targetPackage="@string/shortcut_target_package"
-            android:targetClass="me.rerere.rikkahub.RouteActivity" />
-    </shortcut>
-    <shortcut
         android:shortcutId="media_creation"
         android:enabled="true"
         android:icon="@drawable/ic_media_creation"

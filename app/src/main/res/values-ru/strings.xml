@@ -263,7 +263,6 @@
   <string name="chat_page_export_share_via">Поделиться через</string>
   <string name="chat_page_export_success">Экспортировано в %1$s</string>
   <string name="chat_page_history">История чата</string>
-  <string name="chat_page_menu_ai_translator">AI-переводчик</string>
   <string name="chat_page_menu_image_generation">Генерация изображений</string>
   <string name="chat_page_message_count">%d сообщений</string>
   <string name="chat_page_move_to_assistant">Перейти к ассистенту</string>
@@ -992,11 +991,6 @@
   <string name="translation_clear">Очистить перевод</string>
   <string name="translation_language_selection_title">Выберите язык перевода</string>
   <string name="translation_text">Перевод</string>
-  <string name="translator_page_cancel">Отмена</string>
-  <string name="translator_page_input_placeholder">Введите текст для перевода...</string>
-  <string name="translator_page_result_placeholder">Результат перевода будет показан здесь</string>
-  <string name="translator_page_title">Переводчик</string>
-  <string name="translator_page_translate">Перевести</string>
   <string name="tts">TTS</string>
   <string name="unpin_chat">Открепить чат</string>
   <string name="update_card_check_failed">Проверка обновления не удалась</string>
@@ -1518,16 +1512,6 @@
   <string name="setting_provider_page_context_length">Длина контекста</string>
   <string name="setting_provider_page_context_length_custom">Пользовательский</string>
   <string name="setting_media_page_asset_storage">Хранилище ресурсов</string>
-  <string name="translator_page_error">Ошибка перевода</string>
-  <string name="translator_page_model_missing">Модель перевода не выбрана. Нажмите в правом верхнем углу, чтобы выбрать её.</string>
-  <string name="translator_page_char_count">%1$d символов</string>
-  <string name="translator_page_clear_input">Очистить ввод</string>
-  <string name="translator_page_paste">Вставить</string>
-  <string name="translator_page_use_as_input">Использовать как ввод</string>
-  <string name="translator_page_history">История переводов</string>
-  <string name="translator_page_clear_history">Очистить</string>
-  <string name="translator_page_clear_history_title">Очистить историю переводов</string>
-  <string name="translator_page_clear_history_message">Все записи перевода будут удалены. Это действие нельзя отменить.</string>
   <string name="setting_display_page_enable_quote_highlight_title">Подсветка цитируемого текста</string>
   <string name="setting_display_page_enable_quote_highlight_desc">Окрашивать текст в кавычках в цвет темы, чтобы реплики персонажей выделялись</string>
   <string name="workspace_detail_copy_path">Скопировать путь</string>

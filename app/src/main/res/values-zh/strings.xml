@@ -266,7 +266,6 @@
   <string name="chat_page_export_share_via">分享方式</string>
   <string name="chat_page_export_success">已导出为%1$s</string>
   <string name="chat_page_history">聊天历史</string>
-  <string name="chat_page_menu_ai_translator">AI翻译</string>
   <string name="chat_page_menu_image_generation">图像生成</string>
   <string name="chat_page_message_count">%d 条消息</string>
   <string name="chat_page_move_to_assistant">移至助手</string>
@@ -1040,11 +1039,6 @@
   <string name="translation_clear">清空翻译</string>
   <string name="translation_language_selection_title">选择翻译语言</string>
   <string name="translation_text">译文</string>
-  <string name="translator_page_cancel">取消</string>
-  <string name="translator_page_input_placeholder">请输入要翻译的文本...</string>
-  <string name="translator_page_result_placeholder">翻译结果将显示在这里</string>
-  <string name="translator_page_title">翻译</string>
-  <string name="translator_page_translate">翻译</string>
   <string name="tts">语音</string>
   <string name="unpin_chat">取消置顶聊天</string>
   <string name="update_card_check_failed">检查更新失败</string>
@@ -1527,16 +1521,6 @@
   <string name="setting_provider_page_context_length">上下文长度</string>
   <string name="setting_provider_page_context_length_custom">自定义</string>
   <string name="setting_media_page_asset_storage">素材存储</string>
-  <string name="translator_page_error">翻译失败</string>
-  <string name="translator_page_model_missing">未选择翻译模型。点击右上角进行选择。</string>
-  <string name="translator_page_char_count">%1$d 个字符</string>
-  <string name="translator_page_clear_input">清空输入</string>
-  <string name="translator_page_paste">粘贴</string>
-  <string name="translator_page_use_as_input">用作输入</string>
-  <string name="translator_page_history">翻译历史</string>
-  <string name="translator_page_clear_history">清除</string>
-  <string name="translator_page_clear_history_title">清除翻译历史记录</string>
-  <string name="translator_page_clear_history_message">所有翻译记录都将被删除，此操作无法撤销。</string>
   <string name="setting_display_page_enable_quote_highlight_title">引号内文字高亮</string>
   <string name="setting_display_page_enable_quote_highlight_desc">使用主题色为引号内的文本着色，让角色对话更加醒目</string>
   <string name="workspace_detail_copy_path">复制路径</string>
@@ -1936,6 +1920,7 @@
   <string name="setting_display_page_chat_scroll_mode_desc">将你的消息固定在顶部，或跟随回复一起滚动</string>
   <string name="setting_display_page_chat_scroll_mode_pin">置顶我的消息</string>
   <string name="setting_display_page_chat_scroll_mode_follow">跟随回复</string>
+  <string name="automation_title">定时任务</string>
   <string name="automation_settings_title">定时任务设置</string>
   <string name="automation_ai_approval_title">AI 操作审批</string>
   <string name="automation_ai_approval_create">新增定时任务</string>

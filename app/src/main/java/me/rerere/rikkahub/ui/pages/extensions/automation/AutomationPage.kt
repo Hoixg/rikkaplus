@@ -37,7 +37,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
-import me.rerere.hugeicons.stroke.Calendar03
+import me.rerere.hugeicons.stroke.CalendarClock
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
@@ -83,7 +83,7 @@ fun AutomationPage() {
     }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar(title = { Text("定时任务") }, navigationIcon = { BackButton() },
+        topBar = { LargeFlexibleTopAppBar(title = { Text(stringResource(R.string.automation_title)) }, navigationIcon = { BackButton() },
             actions = {
                 IconButton(onClick = { showSettings = true }) {
                     Icon(HugeIcons.Settings03, stringResource(R.string.automation_settings_title))
@@ -96,7 +96,7 @@ fun AutomationPage() {
         if (tasks.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CardGroupIcon(HugeIcons.Calendar03)
+                    CardGroupIcon(HugeIcons.CalendarClock)
                     Text("还没有定时任务", style = MaterialTheme.typography.titleLargeEmphasized)
                 }
             }

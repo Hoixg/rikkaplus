@@ -98,6 +98,10 @@ discard newly added server files even when Git reports no conflict. Check newly 
 server strings. Keep WebView/HTML/Markdown previews, web search, WebDAV, MCP, SSH and their client networking support.
 Run the documented removal checks before committing an upstream merge.
 
+Keep the standalone AI Translator removed during upstream merges, including its page, chat drawer and profile entries,
+launcher shortcut, navigation and dedicated resources. Use the shared translation service for chat messages and
+retain the history table for databases created before the standalone page was removed.
+
 ## Backup and restore
 
 Keep local ZIP, WebDAV and S3 backup/restore. Backup content uses a shared group of full-width switch rows for
