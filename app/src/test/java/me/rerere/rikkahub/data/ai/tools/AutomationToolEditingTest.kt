@@ -9,10 +9,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.AutomationTask
+import me.rerere.rikkahub.data.automation.PromptMode
+import me.rerere.rikkahub.data.automation.RecordedCall
 import me.rerere.rikkahub.data.automation.ScheduleKind
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
 import me.rerere.rikkahub.data.automation.TaskMode
+import me.rerere.rikkahub.data.automation.TaskNode
+import me.rerere.rikkahub.data.automation.selectDestination
 import me.rerere.rikkahub.data.automation.TaskSchedule
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.Assert.assertEquals
@@ -227,6 +231,98 @@ class AutomationToolEditingTest {
         assertTrue("prompt_edits" !in prepared)
         assertEquals("1\n2\n3", before.definition.prompt)
         assertTrue(before.enabled)
+    }
+
+    @Test fun `chat can insert a branch and preview its rule and destinations`() {
+        val saved = definition.copy(executionPrompts = listOf(
+            TaskExecutionPrompt("检查", "查看库存", PromptMode.DIRECT, listOf(RecordedCall("check_stock", buildJsonObject {}))),
+            TaskExecutionPrompt("补跑", "补查缺少的记录"),
+        ))
+        val before = task.copy(definition = saved)
+        val prepared = prepare("update", """
+            {"definition":{"flow":{"nodes":[
+                {"type":"action","id":"check","promptName":"检查","nextNodeId":"gate"},
+                {"type":"branch","id":"gate","name":"库存分流","rules":[
+                    {"kind":"NUMBER","field":"count","operator":"LESS","value":"5","targetNodeId":"retry"}
+                ],"fallbackNodeId":null},
+                {"type":"action","id":"retry","promptName":"补跑"}
+            ]}}}
+        """.trimIndent(), before)
+        val updated = prepared.preparedDefinition(saved, emptyList())
+
+        updated.validate()
+        assertEquals(saved.executionPrompts, updated.executionPrompts)
+        assertEquals(listOf("check", "gate", "retry"), updated.flow?.nodes?.map { it.id })
+        val branch = updated.flow?.nodes?.get(1) as TaskNode.Branch
+        assertEquals("retry", branch.selectDestination(0, buildJsonObject { put("count", 3) }))
+        assertEquals(null, branch.selectDestination(0, buildJsonObject { put("count", 8) }))
+        val preview = changes(prepared).single { it.field == "分流节点 · 库存分流" }.preview
+        assertTrue(preview.contains("+数值 · count 小于 5 → 补跑"))
+        assertTrue(preview.contains("+否则 → 结束任务"))
+        assertEquals(prepared, prepareAutomationMutation(prepared, before, assistantId))
+    }
+
+    @Test fun `chat can revise both branch destinations and remove the branch later`() {
+        val prompts = listOf(
+            TaskExecutionPrompt("检查", "查看库存"),
+            TaskExecutionPrompt("补跑", "补查缺少的记录"),
+        )
+        val enabledFlow = edit("""
+            {"definition":{"flow":{"nodes":[
+                {"type":"action","id":"check","promptName":"检查","nextNodeId":"gate"},
+                {"type":"branch","id":"gate","name":"库存分流","rules":[
+                    {"kind":"NUMBER","field":"count","operator":"LESS","value":"5","targetNodeId":"retry"}
+                ]},
+                {"type":"action","id":"retry","promptName":"补跑"}
+            ]}}}
+        """.trimIndent(), definition.copy(executionPrompts = prompts))
+        val before = task.copy(definition = enabledFlow)
+        val changed = prepare("update", """
+            {"definition":{"flow":{"nodes":[
+                {"type":"action","id":"check","promptName":"检查","nextNodeId":"gate"},
+                {"type":"branch","id":"gate","name":"库存分流","rules":[
+                    {"kind":"NUMBER","field":"count","operator":"GREATER_OR_EQUAL","value":"10","targetNodeId":null}
+                ],"fallbackNodeId":"retry"},
+                {"type":"action","id":"retry","promptName":"补跑"}
+            ]}}}
+        """.trimIndent(), before)
+        val updated = changed.preparedDefinition(enabledFlow, emptyList())
+        updated.validate()
+        val branch = updated.flow?.nodes?.get(1) as TaskNode.Branch
+        assertEquals(null, branch.selectDestination(0, buildJsonObject { put("count", 10) }))
+        assertEquals("retry", branch.selectDestination(0, buildJsonObject { put("count", 3) }))
+        val preview = changes(changed).single().preview
+        assertTrue(preview.contains("+数值 · count 大于等于 10 → 结束任务"))
+        assertTrue(preview.contains("+否则 → 补跑"))
+
+        val removed = prepare("update", """
+            {"definition":{"flow":{"nodes":[
+                {"type":"action","id":"check","promptName":"检查","nextNodeId":"retry"},
+                {"type":"action","id":"retry","promptName":"补跑"}
+            ]}}}
+        """.trimIndent(), before.copy(definition = updated))
+        val final = removed.preparedDefinition(updated, emptyList())
+        final.validate()
+        assertEquals(listOf("check", "retry"), final.flow?.nodes?.map { it.id })
+        assertTrue(changes(removed).single { it.field == "分流节点 · 库存分流" }.preview.contains("-否则 → 补跑"))
+        assertEquals(final.flow, edit("""{"definition":{"name":"改名"}}""", final).flow)
+        val earlierSnapshot = buildJsonObject {
+            put("definition", JsonObject(removed.getValue("definition").jsonObject - "flow"))
+        }
+        assertEquals(final.flow, earlierSnapshot.preparedDefinition(final, emptyList()).flow)
+    }
+
+    @Test fun `branch edits still require valid forward destinations`() {
+        val saved = definition.copy(executionPrompts = listOf(TaskExecutionPrompt("检查", "查看库存")))
+        val invalid = edit("""
+            {"definition":{"flow":{"nodes":[
+                {"type":"action","id":"check","promptName":"检查","nextNodeId":"gate"},
+                {"type":"branch","id":"gate","name":"分流","rules":[
+                    {"kind":"TIME","value":"06:00","endValue":"07:00","targetNodeId":"check"}
+                ]}
+            ]}}}
+        """.trimIndent(), saved)
+        assertTrue(runCatching { invalid.validate() }.isFailure)
     }
 
     @Test fun `adding and deleting a task leave the diff to task updates`() {

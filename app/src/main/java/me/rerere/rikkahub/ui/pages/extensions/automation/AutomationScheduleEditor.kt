@@ -86,7 +86,7 @@ internal fun AutomationScheduleEditor(schedule: TaskSchedule, interval: String?,
             times.forEach { value ->
                 val local = if (once) Instant.ofEpochMilli(value).atZone(zone) else null
                 val minutes = local?.let { it.hour * 60 + it.minute } ?: value.toInt()
-                val time = "%02d:%02d".format(java.util.Locale.ROOT, minutes / 60, minutes % 60)
+                val time = formatAutomationClockTime(minutes)
                 val otherDate = local?.toLocalDate()?.takeIf { it != date }
                 automationChoiceItem(
                     label = time,
@@ -143,21 +143,58 @@ internal fun AutomationScheduleEditor(schedule: TaskSchedule, interval: String?,
         val local = Instant.ofEpochMilli(if (once) editingTime ?: schedule.onceTimes.first() else schedule.at).atZone(zone)
         val last = if (once) Instant.ofEpochMilli(schedule.onceTimes.last()).atZone(zone).let { it.hour * 60 + it.minute } else schedule.recurringTimes.last()
         val minutes = editingTime?.let { if (once) local.hour * 60 + local.minute else it.toInt() } ?: (last + 60) % 1440
-        val state = rememberTimePickerState(minutes / 60, minutes % 60, is24Hour = true)
-        val selectedMinutes = state.hour * 60 + state.minute
-        val selectedDateTime = local.toLocalDate().atTime(state.hour, state.minute).atZone(zone)
-        val duplicate = if (once) schedule.onceTimes.any { it != editingTime &&
-            Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().withSecond(0).withNano(0) == selectedDateTime.toLocalDateTime() }
-            else schedule.recurringTimes.any { it.toLong() != editingTime && it == selectedMinutes }
-        AlertDialog(onDismissRequest = { showTime = false }, confirmButton = { TextButton(enabled = !duplicate, onClick = {
-            onChange(if (once) schedule.withOnceTimes(schedule.onceTimes.filterNot { it == editingTime } + selectedDateTime.toInstant().toEpochMilli())
-                else schedule.withRecurringTimes(schedule.recurringTimes.filterNot { it.toLong() == editingTime } + selectedMinutes))
-            showTime = false
-        }) { Text("确定") } }, dismissButton = { TextButton(onClick = { showTime = false }) { Text("取消") } }, text = {
+        fun dateTimeAt(selection: Int) = local.toLocalDate().atTime(selection / 60, selection % 60).atZone(zone)
+        AutomationTimePickerDialog(
+            initialMinutes = minutes,
+            onDismiss = { showTime = false },
+            errorFor = { selection ->
+                val duplicate = if (once) {
+                    val selectedDateTime = dateTimeAt(selection).toLocalDateTime()
+                    schedule.onceTimes.any {
+                        it != editingTime &&
+                            Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().withSecond(0).withNano(0) == selectedDateTime
+                    }
+                } else {
+                    schedule.recurringTimes.any { it.toLong() != editingTime && it == selection }
+                }
+                "该时间已存在".takeIf { duplicate }
+            },
+            onSelect = { selection ->
+                onChange(if (once) {
+                    schedule.withOnceTimes(schedule.onceTimes.filterNot { it == editingTime } + dateTimeAt(selection).toInstant().toEpochMilli())
+                } else {
+                    schedule.withRecurringTimes(schedule.recurringTimes.filterNot { it.toLong() == editingTime } + selection)
+                })
+                showTime = false
+            },
+        )
+    }
+}
+
+internal fun formatAutomationClockTime(minutes: Int): String =
+    "%02d:%02d".format(java.util.Locale.ROOT, minutes / 60, minutes % 60)
+
+@Composable
+internal fun AutomationTimePickerDialog(
+    initialMinutes: Int,
+    onDismiss: () -> Unit,
+    title: String? = null,
+    errorFor: (Int) -> String? = { null },
+    onSelect: (Int) -> Unit,
+) {
+    val state = rememberTimePickerState(initialMinutes / 60, initialMinutes % 60, is24Hour = true)
+    val selectedMinutes = state.hour * 60 + state.minute
+    val error = errorFor(selectedMinutes)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = title?.let { { Text(it) } },
+        confirmButton = { TextButton(enabled = error == null, onClick = { onSelect(selectedMinutes) }) { Text("确定") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TimePicker(state)
-                if (duplicate) Text("该时间已存在", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
-        })
-    }
+        },
+    )
 }

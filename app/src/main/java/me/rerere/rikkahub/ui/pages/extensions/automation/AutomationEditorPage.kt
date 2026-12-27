@@ -243,11 +243,12 @@ fun AutomationEditorPage(taskId: String?) {
                                 onChooseMessage = { section = EditorSection.EXECUTION },
                             )
                         }
-                        item(key = "executionPrompts") {
+                        item(key = "taskNodes") {
                             AutomationExecutionPromptEditor(
-                                prompts = current.executionPrompts,
+                                definition = current,
                                 taskId = id,
-                                onChange = { change(current.copy(executionPrompts = it)) },
+                                startNewFlow = taskId == null,
+                                onChange = ::change,
                             )
                         }
                     }
@@ -369,7 +370,7 @@ private fun AutomationTaskContentFields(
     onChooseMessage: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val showsInstructions = definition.mode != TaskMode.REGENERATE || definition.executionPrompts.isNotEmpty()
+    val showsInstructions = definition.mode != TaskMode.REGENERATE || definition.executionPrompts.isNotEmpty() || definition.flow != null
     CardGroup {
         formItem {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

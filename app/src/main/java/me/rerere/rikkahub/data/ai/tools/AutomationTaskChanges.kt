@@ -3,6 +3,10 @@ package me.rerere.rikkahub.data.ai.tools
 import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.data.automation.AutomationTask
 import me.rerere.rikkahub.data.automation.TaskDefinition
+import me.rerere.rikkahub.data.automation.TaskNode
+import me.rerere.rikkahub.data.automation.conditionLabel
+import me.rerere.rikkahub.data.automation.label
+import me.rerere.rikkahub.data.automation.title
 import me.rerere.rikkahub.utils.generateUnifiedDiff
 
 @Serializable
@@ -62,5 +66,26 @@ private fun TaskDefinition.fields(enabled: Boolean, modelLabel: (String) -> Stri
             append("${it.execution.label} · ${it.steps.size} 步")
             it.steps.forEach { step -> append("\n${step.tool} ${step.arguments}") }
         })
+    }
+
+    flow?.nodes?.takeIf { it.isNotEmpty() }?.let { nodes ->
+        val duplicateTitles = nodes.groupingBy { it.title }.eachCount().filterValues { it > 1 }.keys
+        val titles = nodes.associate { node ->
+            node.id to if (node.title in duplicateTitles) "${node.title} (${node.id})" else node.title
+        }
+        fun destination(id: String?) = if (id == null) "结束任务" else titles[id] ?: id
+        put("流程起点", destination(nodes.first().id))
+        for (node in nodes) {
+            val title = titles.getValue(node.id)
+            when (node) {
+                is TaskNode.Action -> put("下一步 · $title", destination(node.nextNodeId))
+                is TaskNode.Branch -> put("分流节点 · $title", buildString {
+                    node.rules.forEach { rule ->
+                        appendLine("${rule.kind.label} · ${rule.conditionLabel} → ${destination(rule.targetNodeId)}")
+                    }
+                    append("否则 → ${destination(node.fallbackNodeId)}")
+                })
+            }
+        }
     }
 }

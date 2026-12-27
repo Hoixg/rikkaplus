@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.ai.tools
 
+import java.util.UUID
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -83,7 +84,11 @@ internal suspend fun replaySteps(
     return ReplayResult()
 }
 
-internal val AutomationRun.handoffMessageId get() = Uuid.parse(id)
+internal fun AutomationRun.flowMessageId(nodeId: String, stage: String = "start"): Uuid =
+    Uuid.parse(UUID.nameUUIDFromBytes("$id:$nodeId:$stage".encodeToByteArray()).toString())
+
+internal val AutomationRun.handoffMessageId
+    get() = definition.flowNodeId?.let { flowMessageId(it, "handoff") } ?: Uuid.parse(id)
 
 internal fun AutomationRun.recordedCallPrefix(procedureIndex: Int? = definition.procedureIndex) =
     "call_${id.replace("-", "")}_$procedureIndex"
@@ -97,6 +102,9 @@ internal fun AutomationRun.handoffHistory(history: List<UIMessage>): List<UIMess
     val calls = replay?.getTools().orEmpty().filter { it.toolCallId.startsWith("${recordedCallPrefix()}_") }
     val evidence = buildList {
         addAll(request.parts)
+        if (definition.hasFlow) {
+            add(UIMessagePart.Text("\n当前节点的执行说明：\n${checkNotNull(definition.procedure).prompt}"))
+        }
         if (calls.isNotEmpty()) {
             (replay?.parts?.lastOrNull() as? UIMessagePart.Text)?.let { add(it) }
             add(UIMessagePart.Text("\n以下是已执行步骤返回的数据。"))

@@ -16,6 +16,8 @@ import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RecordedCall
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
+import me.rerere.rikkahub.data.automation.TaskFlow
+import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,6 +95,24 @@ class AutomationStepSelectionTest {
         assertTrue(changes.getValue("preview").jsonPrimitive.content.contains("-second"))
         assertEquals(prepared, prepareAutomationMutation(prepared, task, assistant, listOf(message)))
         assertTrue(runCatching { prepareAutomationMutation(prepared, task.copy(revision = "v2"), assistant) }.isFailure)
+    }
+
+    @Test fun uploadingStepsPreservesTheNodeAndItsRoute() {
+        val flow = TaskFlow(listOf(TaskNode.Action("a", prompt.name)))
+        val routed = task.copy(definition = task.definition.copy(flow = flow))
+        val requested = json("""
+            {"action":"update","id":"$id","revision":"v1",
+             "definition":{"flow":null,"flowNodeId":"wrong"},
+             "recordings":[{"prompt_name":"检查","steps":[{"ref":"s1.3"},{"ref":"s1.1"}]}]}
+        """)
+        val prepared = prepareAutomationMutation(requested, routed, assistant)
+        val updated = prepared.preparedDefinition(routed.definition, emptyList())
+        assertEquals(flow, updated.flow)
+        assertEquals(null, updated.flowNodeId)
+        assertEquals(listOf(prior[2], prior[0]), updated.executionPrompts.single().steps)
+        updated.validate()
+        assertEquals("a", updated.forRun().flowNodeId)
+        assertEquals(updated.executionPrompts.single(), updated.forRun().procedure)
     }
 
     @Test fun modeChangeKeepsStepsAndExplicitClearReturnsToAI() {

@@ -67,7 +67,7 @@ class AutomationRepository(
     suspend fun save(id: String, definition: TaskDefinition, enabled: Boolean?, revision: String? = null): String {
         recover()
         Uuid.parse(id)
-        require(definition.procedureIndex == null)
+        require(definition.procedureIndex == null && definition.flowNodeId == null && definition.flowPreviousActionId == null)
         validate(definition)
         return lock.withLock {
             val now = System.currentTimeMillis()
@@ -173,6 +173,17 @@ class AutomationRepository(
     internal suspend fun advance(id: String): TaskDefinition? = lock.withLock {
         val run = requireNotNull(dao.run(id)?.takeIf { it.state == RunState.RUNNING })
         run.definition.nextProcedure()?.also { dao.put(run.copy(definition = it)) }
+    }
+
+    internal suspend fun advanceFlow(
+        run: AutomationRun,
+        nextNodeId: String,
+        previousActionId: String?,
+    ): AutomationRun = lock.withLock {
+        val current = requireNotNull(dao.run(run.id)?.takeIf {
+            it.state == RunState.RUNNING && it.definition.flowNodeId == run.definition.flowNodeId
+        })
+        current.copy(definition = current.definition.atFlowNode(nextNodeId, previousActionId)).also { dao.put(it) }
     }
 
     suspend fun finish(id: String, state: RunState, detail: String = "", generationMs: Long = 0): AutomationRun? = lock.withLock {

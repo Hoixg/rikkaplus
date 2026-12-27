@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.extensions.automation
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -34,17 +37,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.FileEdit
+import me.rerere.hugeicons.stroke.GitBranch
 import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RecordedCall
+import me.rerere.rikkahub.data.automation.TaskBranchRule
+import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
-import me.rerere.rikkahub.ui.components.automation.AutomationExecutionPromptList
+import me.rerere.rikkahub.data.automation.TaskFlow
+import me.rerere.rikkahub.data.automation.TaskNode
+import me.rerere.rikkahub.data.automation.TaskRuleKind
+import me.rerere.rikkahub.ui.components.automation.AutomationTaskFlow
 import me.rerere.rikkahub.ui.components.automation.PromptPanel
+import me.rerere.rikkahub.data.automation.title
+import me.rerere.rikkahub.ui.components.automation.visibleNodes
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.utils.JsonInstant
@@ -67,86 +82,167 @@ internal fun AutomationTaskOverviewSheet(
             value = draft,
             onValueChange = { draft = it },
             label = "任务说明",
-            placeholder = if (hasExecutionPrompts) "写下任务目标和何时读取哪条执行提示词" else "写下任务要做什么",
+            placeholder = if (hasExecutionPrompts) "写下任务目标及执行节点共用的要求" else "写下任务要做什么",
         )
     }
 }
 
 @Composable
 internal fun AutomationExecutionPromptEditor(
-    prompts: List<TaskExecutionPrompt>,
+    definition: TaskDefinition,
     taskId: String,
-    onChange: (List<TaskExecutionPrompt>) -> Unit,
+    startNewFlow: Boolean = false,
+    onChange: (TaskDefinition) -> Unit,
 ) {
     var selected by rememberSaveable(taskId) { mutableStateOf<Int?>(null) }
     var panel by rememberSaveable(taskId) { mutableStateOf(PromptPanel.CONTENT) }
-    AutomationExecutionPromptList(prompts) { index, target ->
+    val nodes = definition.visibleNodes()
+    AutomationTaskFlow(definition) { index, target ->
         selected = index
         panel = target
     }
 
     val index = selected ?: return
+    val node = nodes.getOrNull(index)
     val dismiss = { selected = null }
-    fun withPrompt(entry: TaskExecutionPrompt) = prompts.toMutableList().apply {
-        if (index == size) add(entry) else this[index] = entry
+    val prompts = definition.executionPrompts
+    val insertingAction = panel == PromptPanel.INSERT_ACTION
+    val current = (node as? TaskNode.Action)?.takeUnless { insertingAction }?.let { action ->
+        prompts.firstOrNull { it.matchesName(action.promptName) }
+    }
+    fun nameTaken(name: String) = nodes.any { candidate ->
+        (insertingAction || candidate != node) && candidate.title.equals(name.trim(), ignoreCase = true)
     }
     fun applyPrompt(entry: TaskExecutionPrompt) {
-        onChange(withPrompt(entry))
+        val updatedPrompts = if (current == null) prompts + entry else prompts.map { if (it == current) entry else it }
+        val flow = definition.flow ?: when {
+            insertingAction -> linearFlow(prompts)
+            startNewFlow && prompts.isEmpty() -> TaskFlow()
+            else -> null
+        }
+        val updatedFlow = when {
+            flow == null -> null
+            insertingAction -> flow.insertNode(
+                index,
+                TaskNode.Action(Uuid.random().toString(), entry.name, nextNodeId = flow.nodes.getOrNull(index)?.id),
+            )
+            current == null -> flow.insertNode(flow.nodes.size, TaskNode.Action(Uuid.random().toString(), entry.name))
+            else -> flow.copy(nodes = flow.nodes.map {
+                if (it is TaskNode.Action && it.id == node?.id) it.copy(promptName = entry.name) else it
+            })
+        }
+        onChange(definition.copy(executionPrompts = updatedPrompts, flow = updatedFlow))
         dismiss()
     }
-    fun nameTaken(name: String) = prompts.indices.any { it != index && prompts[it].matchesName(name) }
     when (panel) {
-        PromptPanel.CONTENT -> AutomationMarkdownSheet(
-            current = prompts.getOrNull(index),
+        PromptPanel.ADD -> AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text("添加节点") },
+            text = {
+                CardGroup {
+                    item(
+                        onClick = { panel = if (node == null) PromptPanel.CONTENT else PromptPanel.INSERT_ACTION },
+                        leadingContent = { CardGroupIcon(HugeIcons.FileEdit) },
+                        headlineContent = { Text("执行节点") },
+                        supportingContent = { Text("添加 Markdown 指令或执行步骤") },
+                    )
+                    item(
+                        onClick = { panel = PromptPanel.INSERT_BRANCH },
+                        leadingContent = { CardGroupIcon(HugeIcons.GitBranch) },
+                        headlineContent = { Text("分流节点") },
+                        supportingContent = { Text("按条件选择下一步") },
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = dismiss) { Text("取消") } },
+        )
+        PromptPanel.CONTENT, PromptPanel.INSERT_ACTION -> AutomationMarkdownSheet(
+            current = current,
             nameTaken = ::nameTaken,
             onConfirm = ::applyPrompt,
             onDismiss = dismiss,
         )
-        PromptPanel.STEPS -> AutomationStepsSheet(
-            prompt = prompts[index],
-            onConfirm = ::applyPrompt,
-            onDismiss = dismiss,
-        )
-        PromptPanel.RENAME -> AutomationPromptNameDialog(
-            prompt = prompts[index],
-            nameTaken = ::nameTaken,
-            onConfirm = ::applyPrompt,
-            onDismiss = dismiss,
-        )
-        PromptPanel.DELETE -> RikkaConfirmDialog(
+        PromptPanel.STEPS -> current?.let {
+            AutomationStepsSheet(prompt = it, onConfirm = ::applyPrompt, onDismiss = dismiss)
+        }
+        PromptPanel.DELETE -> if (node != null) RikkaConfirmDialog(
             show = true,
-            title = "删除提示词？",
+            title = "删除节点？",
             confirmText = "删除",
             dismissText = "取消",
             onConfirm = {
-                onChange(prompts.filterIndexed { i, _ -> i != index })
+                val remaining = definition.flow?.nodes?.filter { it.id != node.id }
+                    ?.map { it.replaceDestination(node.id, null) }
+                onChange(definition.copy(
+                    executionPrompts = prompts.filter { it != current },
+                    flow = remaining?.takeIf { it.isNotEmpty() }?.let(::TaskFlow),
+                ))
                 dismiss()
             },
             onDismiss = dismiss,
-        ) { Text("将移除「${prompts[index].name}」的正文和执行步骤。") }
+        ) { Text(if (definition.flow == null) "将移除「${node.title}」。" else "移除「${node.title}」，指向它的路线将改为结束任务。") }
+        PromptPanel.ROUTE, PromptPanel.INSERT_BRANCH -> {
+            val editingFlow = rememberSaveable(index, panel, saver = Saver<TaskFlow, String>(
+                save = { JsonInstant.encodeToString(it) }, restore = { JsonInstant.decodeFromString<TaskFlow>(it) },
+            )) { definition.flow ?: linearFlow(prompts) }
+            val inserting = panel == PromptPanel.INSERT_BRANCH
+            val source = if (inserting) {
+                val id = rememberSaveable { Uuid.random().toString() }
+                val name = generateSequence(1) { it + 1 }
+                    .map { if (it == 1) "分流" else "分流 $it" }
+                    .first { candidate -> nodes.none { it.title.equals(candidate, ignoreCase = true) } }
+                TaskNode.Branch(
+                    id,
+                    name,
+                    rules = listOf(TaskBranchRule(TaskRuleKind.TIME)),
+                    fallbackNodeId = editingFlow.nodes.getOrNull(index)?.id,
+                )
+            } else {
+                editingFlow.nodes.getOrNull(index)
+            }
+            if (source != null) AutomationNodeRoutingEditor(
+                node = source,
+                laterNodes = editingFlow.nodes.drop(if (inserting) index else index + 1),
+                inserting = inserting,
+                converting = definition.flow == null && prompts.isNotEmpty(),
+                nameTaken = { name -> if (inserting) nodes.any { it.title.equals(name.trim(), ignoreCase = true) } else nameTaken(name) },
+                onDismiss = dismiss,
+                onConfirm = { edited ->
+                    val updatedFlow = if (inserting) editingFlow.insertNode(index, edited) else {
+                        editingFlow.copy(nodes = editingFlow.nodes.map { if (it.id == edited.id) edited else it })
+                    }
+                    onChange(definition.copy(flow = updatedFlow))
+                    dismiss()
+                },
+            )
+        }
     }
 }
 
-@Composable
-private fun AutomationPromptNameDialog(
-    prompt: TaskExecutionPrompt,
-    nameTaken: (String) -> Boolean,
-    onConfirm: (TaskExecutionPrompt) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by rememberSaveable { mutableStateOf(prompt.name) }
-    val duplicate = nameTaken(name)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("重命名提示词") },
-        text = { PromptNameField(name, duplicate) { name = it } },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank() && !duplicate,
-                onClick = { onConfirm(prompt.copy(name = name.trim())) },
-            ) { Text("确定") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+private fun linearFlow(prompts: List<TaskExecutionPrompt>): TaskFlow {
+    val actions = prompts.map { TaskNode.Action(Uuid.random().toString(), it.name) }
+    return TaskFlow(actions.mapIndexed { index, action -> action.copy(nextNodeId = actions.getOrNull(index + 1)?.id) })
+}
+
+private fun TaskFlow.insertNode(index: Int, node: TaskNode): TaskFlow {
+    val successor = nodes.getOrNull(index)
+    if (successor != null) {
+        val rewired = nodes.map { it.replaceDestination(successor.id, node.id) }.toMutableList()
+        rewired.add(index, node)
+        return TaskFlow(rewired)
+    }
+    val last = nodes.lastOrNull() as? TaskNode.Action
+    val existing = if (last != null && last.nextNodeId == null && nodes.none { it is TaskNode.Branch }) {
+        nodes.dropLast(1) + last.copy(nextNodeId = node.id)
+    } else nodes
+    return TaskFlow(existing + node)
+}
+
+private fun TaskNode.replaceDestination(from: String, to: String?): TaskNode = when (this) {
+    is TaskNode.Action -> if (nextNodeId == from) copy(nextNodeId = to) else this
+    is TaskNode.Branch -> copy(
+        rules = rules.map { if (it.targetNodeId == from) it.copy(targetNodeId = to) else it },
+        fallbackNodeId = if (fallbackNodeId == from) to else fallbackNodeId,
     )
 }
 
@@ -156,12 +252,12 @@ private fun PromptNameField(name: String, duplicate: Boolean, onChange: (String)
         value = name,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth(),
-        label = { Text("提示词名称") },
+        label = { Text("节点名称") },
         placeholder = { Text("例如：异常补跑") },
         singleLine = true,
         shape = MaterialTheme.shapes.large,
         isError = duplicate,
-        supportingText = if (duplicate) { { Text("执行提示词名称不能重复") } } else null,
+        supportingText = if (duplicate) { { Text("节点名称不能重复") } } else null,
     )
 }
 
@@ -175,18 +271,18 @@ private fun AutomationMarkdownSheet(
     var name by rememberSaveable { mutableStateOf(current?.name.orEmpty()) }
     var body by rememberSaveable { mutableStateOf(current?.prompt.orEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    val duplicate = current == null && nameTaken(name)
+    val duplicate = nameTaken(name)
     val changed = current != null && body != current.prompt
     AutomationPromptEditorSheet(
-        title = if (current == null) "添加执行提示词" else "任务内容.md",
+        title = if (current == null) "添加执行节点" else "编辑 Markdown",
         confirmLabel = if (current == null) "添加" else "完成",
         confirmEnabled = name.isNotBlank() && !duplicate && body.isNotBlank(),
         onDismiss = onDismiss,
         onConfirm = {
-            onConfirm(if (current != null && !changed) current else TaskExecutionPrompt(name.trim(), body))
+            onConfirm(if (current != null && !changed) current.copy(name = name.trim()) else TaskExecutionPrompt(name.trim(), body))
         },
     ) {
-        if (current == null) PromptNameField(name, duplicate) { name = it }
+        PromptNameField(name, duplicate) { name = it }
         if (changed && !current?.steps.isNullOrEmpty()) {
             Text("修改正文后将清除原有步骤，恢复为 AI 执行。", color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
@@ -219,7 +315,7 @@ private fun AutomationStepsSheet(
         Text(prompt.name, style = MaterialTheme.typography.titleSmallEmphasized)
         if (draft.steps.isEmpty()) {
             Text(
-                "可以在聊天里让 AI 上传此提示词的执行步骤。",
+                "可以在聊天里让 AI 上传此节点的执行步骤。",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
@@ -244,7 +340,7 @@ private fun AutomationStepsSheet(
 }
 
 @Composable
-private fun AutomationPromptEditorSheet(
+internal fun AutomationPromptEditorSheet(
     title: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
@@ -336,6 +432,7 @@ private fun MarkdownProcedure(
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     var preview by rememberSaveable { mutableStateOf(initialPreview) }
+    var showFileActions by rememberSaveable { mutableStateOf(false) }
     fun document(block: suspend () -> Unit) = scope.launch {
         try {
             block()
@@ -360,17 +457,27 @@ private fun MarkdownProcedure(
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = if (initialPreview) name else "Markdown",
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        TextButton(onClick = { open.launch(arrayOf("text/*", "application/octet-stream")) }) { Text("导入") }
-        TextButton(enabled = content.isNotBlank(), onClick = {
-            export.launch(name.trim().ifBlank { "任务内容" }.removeSuffix(".md") + ".md")
-        }) { Text("导出") }
+        Box {
+            TextButton(onClick = { showFileActions = true }) { Text("文件") }
+            DropdownMenu(expanded = showFileActions, onDismissRequest = { showFileActions = false }) {
+                DropdownMenuItem(
+                    text = { Text("导入 Markdown") },
+                    onClick = {
+                        showFileActions = false
+                        open.launch(arrayOf("text/*", "application/octet-stream"))
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("导出 Markdown") },
+                    enabled = content.isNotBlank(),
+                    onClick = {
+                        showFileActions = false
+                        export.launch(name.trim().ifBlank { "任务内容" }.removeSuffix(".md") + ".md")
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
         TextButton(enabled = preview || content.isNotBlank(), onClick = { preview = !preview }) {
             Text(if (preview) "编辑" else "预览")
         }

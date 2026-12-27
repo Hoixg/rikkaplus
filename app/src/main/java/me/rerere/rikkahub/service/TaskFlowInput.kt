@@ -1,0 +1,51 @@
+package me.rerere.rikkahub.service
+
+import kotlin.uuid.Uuid
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import me.rerere.ai.core.MessageRole
+import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.utils.JsonInstant
+
+/** Branches use the previous execution node's output, never messages from an earlier run. */
+internal fun flowBranchInput(messages: List<UIMessage>, nodeMessageId: Uuid): JsonElement? {
+    val start = messages.indexOfLast { it.id == nodeMessageId }
+    if (start < 0) return null
+    for (message in messages.subList(start + 1, messages.size).asReversed()) {
+        if (message.role != MessageRole.ASSISTANT) continue
+        for (part in message.parts.asReversed()) {
+            val texts = when (part) {
+                // Ignore the display-only completion line that follows a replay.
+                is UIMessagePart.Text -> if (message.modelId != null) listOf(part) else emptyList()
+                is UIMessagePart.Tool -> if (part.isExecuted) part.output.filterIsInstance<UIMessagePart.Text>() else emptyList()
+                else -> emptyList()
+            }
+            for (text in texts.asReversed()) {
+                val raw = text.text.trim()
+                if (raw.isNotEmpty()) return parseBranchInput(raw)
+            }
+        }
+    }
+    return null
+}
+
+private fun parseBranchInput(raw: String): JsonElement {
+    val ending = raw.length - 3
+    val opening = if (raw.endsWith("```")) raw.substring(0, ending).lastIndexOf("```") else -1
+    val value = if (opening >= 0) {
+        raw.substring(opening + 3, ending).removePrefix("json").trim()
+    } else raw
+    return when (val element = runCatching { JsonInstant.parseToJsonElement(value) }.getOrNull()) {
+        is JsonObject, is JsonArray, JsonNull -> checkNotNull(element)
+        is JsonPrimitive -> if (element.isString || element.doubleOrNull != null || element.booleanOrNull != null) {
+            element
+        } else JsonPrimitive(raw)
+        null -> JsonPrimitive(raw)
+    }
+}

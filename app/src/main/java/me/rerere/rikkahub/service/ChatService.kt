@@ -52,6 +52,7 @@ import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.prompts.buildCompressPrompt
 import me.rerere.rikkahub.data.ai.tools.InvalidMcpServerNamesException
+import me.rerere.rikkahub.data.ai.tools.flowMessageId
 import me.rerere.rikkahub.data.ai.tools.handoffHistory
 import me.rerere.rikkahub.data.ai.tools.handoffMessageId
 import me.rerere.rikkahub.data.ai.tools.recordedCallPrefix
@@ -63,6 +64,8 @@ import me.rerere.rikkahub.data.automation.AutomationRepository
 import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskMode
+import me.rerere.rikkahub.data.automation.TaskNode
+import me.rerere.rikkahub.data.automation.selectDestination
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
@@ -102,6 +105,8 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -898,6 +903,7 @@ class ChatService(
         var detail = "模型未能完成本次任务，请查看聊天错误"
         try {
             val result = kotlinx.coroutines.withTimeout((600_000 - run.generationMs).coerceAtLeast(1)) {
+                if (run.definition.hasFlow) return@withTimeout runFlow(session, run) { detail = it }
                 val selected = if (run.definition.procedure != null) run else {
                     val turn = performTurn(session, regenerateNodeId)
                     if (turn !is TurnResult.Replay) return@withTimeout turn
@@ -945,60 +951,120 @@ class ChatService(
         return "$prompt\n\n${current.execution.label} · ${current.name}（仅执行这一项）"
     }
 
+    private suspend fun runFlow(
+        session: ConversationSession,
+        run: AutomationRun,
+        onFailure: (String) -> Unit,
+    ): TurnResult {
+        val nodes = checkNotNull(run.definition.flow).nodes.associateBy { it.id }
+        val triggerMinute = Instant.ofEpochMilli(run.dueAt).atZone(ZoneId.systemDefault())
+            .toLocalTime().toSecondOfDay() / 60
+        var current = run
+        while (true) {
+            val node = nodes.getValue(checkNotNull(current.definition.flowNodeId))
+            var previousActionId = current.definition.flowPreviousActionId
+            val next = when (node) {
+                is TaskNode.Branch -> {
+                    val input = previousActionId?.let {
+                        flowBranchInput(session.state.value.currentMessages, current.flowMessageId(it))
+                    }
+                    val destination = node.selectDestination(triggerMinute, input)
+                    if (destination == null && previousActionId == null) {
+                        val message = UIMessage(
+                            role = MessageRole.ASSISTANT,
+                            parts = listOf(UIMessagePart.Text("「${node.name}」分流到任务结束。")),
+                        )
+                        session.update { it.copy(messageNodes = it.messageNodes + message.toMessageNode()) }
+                        session.flush()
+                    }
+                    destination
+                }
+                is TaskNode.Action -> {
+                    val marker = current.flowMessageId(node.id)
+                    if (session.state.value.currentMessages.none { it.id == marker }) {
+                        val entry = checkNotNull(current.definition.procedure)
+                        val request = buildString {
+                            append("执行节点 · ${entry.name}")
+                            if (entry.execution == PromptMode.AI) append("\n\n${entry.prompt}")
+                        }
+                        val message = UIMessage.user(request).copy(id = marker)
+                        session.update { it.copy(messageNodes = it.messageNodes + message.toMessageNode()) }
+                    }
+                    val result = runProcedure(session, current, onFailure)
+                    if (result !is TurnResult.Finished || result.reason != AgentFinishReason.Completed) return result
+                    previousActionId = node.id
+                    node.nextNodeId
+                }
+            }
+            if (next == null) return TurnResult.Finished(AgentFinishReason.Completed)
+            current = checkNotNull(automationRepository).advanceFlow(current, next, previousActionId)
+        }
+    }
+
     private suspend fun runProcedures(
         session: ConversationSession,
         run: AutomationRun,
         onFailure: (String) -> Unit,
     ): TurnResult {
-        var definition = run.definition
-        if (definition.procedure?.execution == PromptMode.REVIEW &&
-            session.state.value.currentMessages.any { it.id == run.handoffMessageId }
-        ) {
-            return performTurn(session, handoff = run)
-        }
+        var current = run
         while (true) {
-            val entry = checkNotNull(definition.procedure)
-            val result = if (entry.execution == PromptMode.AI) performTurn(session) else {
-                val target = replyTargetOf(session.state.value, null)
-                var reply = target.history.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }
-                    ?: UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())
-                suspend fun publish(value: UIMessage) {
-                    reply = value
-                    session.replyMessageId.value = value.id
-                    session.update { it.upsertMessage(target.nodeId, value) }
-                }
-                val prefix = run.recordedCallPrefix(definition.procedureIndex)
-                val replay = try {
-                    val tools = requestFactory.replayTools(settingsStore.awaitLoaded(), session.state.value)
-                    val outcome = replaySteps(
-                        prefix, entry.steps, tools, reply, afterSelection = definition.needsPromptChoice, publish = ::publish,
-                    )
-                    if (outcome.pending.isNotEmpty()) {
-                        return TurnResult.Finished(AgentFinishReason.AwaitingApproval(outcome.pending))
-                    }
-                    val summary = outcome.failure ?: "已执行 ${entry.name} · ${entry.steps.size} 步"
-                    publish(reply.copy(parts = reply.parts + UIMessagePart.Text(summary)))
-                    outcome
-                } finally {
-                    session.finishGeneration()
-                }
-                if (entry.execution == PromptMode.REVIEW) {
-                    val request = UIMessage.user("「${entry.name}」的预设步骤阶段已结束，请根据任务说明和执行结果继续。")
-                        .copy(id = run.handoffMessageId)
-                    session.update { it.copy(messageNodes = it.messageNodes + request.toMessageNode()) }
-                    return performTurn(session, handoff = run)
-                }
-                if (replay.failure != null) {
-                    onFailure(replay.failure)
-                    return TurnResult.Failed
-                }
-                TurnResult.Finished(AgentFinishReason.Completed)
-            }
-            if (!definition.directOnly || result !is TurnResult.Finished || result.reason != AgentFinishReason.Completed) return result
-            definition = checkNotNull(automationRepository).advance(run.id) ?: return result
-            val user = UIMessage(role = MessageRole.USER, parts = listOf(UIMessagePart.Text(definition.runInstruction())))
+            val result = runProcedure(session, current, onFailure)
+            if (!current.definition.directOnly || result !is TurnResult.Finished ||
+                result.reason != AgentFinishReason.Completed
+            ) return result
+            val next = checkNotNull(automationRepository).advance(run.id) ?: return result
+            current = current.copy(definition = next)
+            val user = UIMessage.user(next.runInstruction())
             session.update { it.copy(messageNodes = it.messageNodes + user.toMessageNode()) }
         }
+    }
+
+    private suspend fun runProcedure(
+        session: ConversationSession,
+        run: AutomationRun,
+        onFailure: (String) -> Unit,
+    ): TurnResult {
+        val definition = run.definition
+        val entry = checkNotNull(definition.procedure)
+        if (entry.execution == PromptMode.AI) return performTurn(session)
+        if (entry.execution == PromptMode.REVIEW &&
+            session.state.value.currentMessages.any { it.id == run.handoffMessageId }
+        ) return performTurn(session, handoff = run)
+
+        val target = replyTargetOf(session.state.value, null)
+        var reply = target.history.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }
+            ?: UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())
+        suspend fun publish(value: UIMessage) {
+            reply = value
+            session.replyMessageId.value = value.id
+            session.update { it.upsertMessage(target.nodeId, value) }
+        }
+        val replay = try {
+            val tools = requestFactory.replayTools(settingsStore.awaitLoaded(), session.state.value)
+            val outcome = replaySteps(
+                run.recordedCallPrefix(), entry.steps, tools, reply,
+                afterSelection = definition.needsPromptChoice, publish = ::publish,
+            )
+            if (outcome.pending.isNotEmpty()) {
+                return TurnResult.Finished(AgentFinishReason.AwaitingApproval(outcome.pending))
+            }
+            val summary = outcome.failure ?: "已执行 ${entry.name} · ${entry.steps.size} 步"
+            publish(reply.copy(parts = reply.parts + UIMessagePart.Text(summary)))
+            outcome
+        } finally {
+            session.finishGeneration()
+        }
+        if (entry.execution == PromptMode.REVIEW) {
+            val request = UIMessage.user("「${entry.name}」的执行步骤已运行，请根据任务说明和执行结果继续。")
+                .copy(id = run.handoffMessageId)
+            session.update { it.copy(messageNodes = it.messageNodes + request.toMessageNode()) }
+            return performTurn(session, handoff = run)
+        }
+        if (replay.failure != null) {
+            onFailure(replay.failure)
+            return TurnResult.Failed
+        }
+        return TurnResult.Finished(AgentFinishReason.Completed)
     }
 
     private suspend fun performTurn(

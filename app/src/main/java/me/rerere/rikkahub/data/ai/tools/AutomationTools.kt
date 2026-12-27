@@ -26,6 +26,9 @@ import me.rerere.rikkahub.data.automation.AutomationTask
 import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskMode
+import me.rerere.rikkahub.data.automation.TaskNode
+import me.rerere.rikkahub.data.automation.TaskRuleKind
+import me.rerere.rikkahub.data.automation.TaskRuleOperator
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.repository.ConversationRepository
@@ -102,6 +105,12 @@ suspend fun createAutomationTools(
             To delete or reorder saved steps, use their refs and submit the final sequence in order, omitting deleted steps. Send an empty steps list to remove every step. To edit arguments, execute the corrected call and replace the original ref with the successful call. Each uploaded item is a ref or the exact tool and arguments from a successful call.
             AI follows the Markdown, DIRECT replays fixed arguments without a chat model, REVIEW replays first, then AI continues using the task overview and actual results. Only an all-DIRECT list runs in order without a model. Otherwise the overview controls which prompts are needed. Match the user's choice.
         """.trimIndent()
+    val flowHelp = if (scheduledRun != null) "" else """
+            To add, edit or delete a branch in ordinary chat, read the task with get first. Submit the full ordered list of nodes in definition.flow.nodes in the same update. Omit flow for other changes.
+            Keep the other nodes, their IDs and links, and any unchanged rules. Give new nodes distinct IDs. The first node is the entry. Every action node references one executionPrompts entry by promptName. For an existing task without a flow, use its named prompts to create matching action nodes, adding named prompts in definition.executionPrompts if needed.
+            Insert a branch by linking its predecessor to the new branch, or make it the first node if it is the entry. When removing a branch, update every link to that branch to the intended following node or null. Links can only point forward in the list. A null destination ends the task.
+            Branch nodes use an ordered rules list. The first matching rule follows targetNodeId. If none match, follow fallbackNodeId. For TIME set value and endValue to HH:mm. NUMBER compares a numeric value and TEXT compares text. Use field for a dotted JSON path from the previous result. To compare the whole result, omit field for NUMBER or TEXT.
+        """.trimIndent()
     return listOf(Tool(
         name = "scheduled_task",
         description = """
@@ -121,6 +130,7 @@ suspend fun createAutomationTools(
             Example: overview "Read Check to verify today's result. If it failed, read Retry." Put the check steps and success criteria in Check, and the retry steps and limits in Retry.
             When updating a task with named prompts, edit the affected named prompt for changes to steps or rules. Update the overview when the goal or prompt selection changes.
             For partial prompt edits, include prompt_edits in update, with old_text, new_text and optional replace_all in each item. Set prompt_name only when editing an existing named execution prompt. Edits apply in order using workspace_edit_file matching. Include an anchor in new_text to insert content, or use new_text="" to delete it. Send all passages in one update. Do not also replace the edited prompt via definition.
+            $flowHelp
             delete/run/cancel require id and revision from list/get. run also requires a fresh request_id from options; retries MUST reuse it. cancel requires run_id from get.
             definition fields: name, prompt (task overview), executionPrompts (optional array of {name, prompt} objects with unique names; AI execution requires a model with tool support), mode (NEW_CHAT/FOLLOW_UP/REGENERATE), conversationId, userMessageId, modelId, notify, resetContextBeforeRun, schedule.
             NEW_CHAT starts a chat; FOLLOW_UP appends to conversationId when idle; REGENERATE copies the selected user message and preceding context into a NEW chat (prompt can be empty if executionPrompts is empty).
@@ -202,6 +212,7 @@ suspend fun createAutomationTools(
                                 put("required", buildJsonArray { add("name"); add("prompt") })
                             })
                         })
+                        if (scheduledTargets == null) put("flow", automationFlowSchema())
                         listOf("conversationId", "userMessageId", "modelId").forEach {
                             put(it, buildJsonObject { put("type", buildJsonArray { add("string"); add("null") }) })
                         }
@@ -358,11 +369,81 @@ suspend fun createAutomationTools(
     ))
 }
 
+private fun automationFlowSchema(): JsonObject {
+    fun string(description: String, nullable: Boolean = false) = buildJsonObject {
+        if (nullable) put("type", buildJsonArray { add("string"); add("null") }) else put("type", "string")
+        put("description", description)
+    }
+    return buildJsonObject {
+        put("type", "object")
+        put("description", "Optional complete node graph. Omit to keep saved routing.")
+        put("properties", buildJsonObject {
+            put("nodes", buildJsonObject {
+                put("type", "array")
+                put("description", "The first node is the entry. Destinations can skip nodes and must point to later node IDs.")
+                put("items", buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject {
+                        put("type", buildJsonObject {
+                            put("type", "string")
+                            put("enum", buildJsonArray { add("action"); add("branch") })
+                        })
+                        put("id", string("Unique node ID. Keep the ID when editing an existing node."))
+                        put("promptName", string("Action only. Exact name of an executionPrompts entry."))
+                        put("nextNodeId", string("Action only. Next node ID. Null or omitted ends the task.", nullable = true))
+                        put("name", string("Branch only. Display name of the branch."))
+                        put("fallbackNodeId", string("Branch only. Destination when no rule matches. Null or omitted ends the task.", nullable = true))
+                        put("rules", buildJsonObject {
+                            put("type", "array")
+                            put("description", "Branch only. At least one ordered rule. Use the first matching rule.")
+                            put("items", buildJsonObject {
+                                put("type", "object")
+                                put("properties", buildJsonObject {
+                                    put("kind", buildJsonObject {
+                                        put("type", "string")
+                                        put("enum", JsonArray(TaskRuleKind.entries.map { JsonPrimitive(it.name) }))
+                                    })
+                                    put("targetNodeId", string("Destination on match. Null or omitted ends the task.", nullable = true))
+                                    put("field", string("Optional dotted path in the previous result."))
+                                    put("operator", buildJsonObject {
+                                        put("type", "string")
+                                        put("enum", JsonArray(TaskRuleOperator.entries.map { JsonPrimitive(it.name) }))
+                                        put("description", "Defaults to EQUALS. For TEXT use EQUALS, NOT_EQUALS or CONTAINS.")
+                                    })
+                                    put("value", string("Comparison value as text, or HH:mm for the start of a TIME range."))
+                                    put("endValue", string("TIME only. End of the range in HH:mm."))
+                                })
+                                put("required", buildJsonArray { add("kind"); add("value") })
+                            })
+                        })
+                    })
+                    put("required", buildJsonArray { add("type"); add("id") })
+                })
+            })
+        })
+        put("required", buildJsonArray { add("nodes") })
+    }
+}
+
 private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
 internal fun automationPromptInstructions(definition: TaskDefinition): String = buildString {
-    appendLine("Use the task overview to decide what this run needs. Finish when the task's completion condition is met.")
-    if (definition.mode == TaskMode.REGENERATE || definition.procedure?.execution == PromptMode.REVIEW) {
+    if (definition.hasFlow && definition.procedure != null) {
+        appendLine("Complete only the current execution node: ${definition.procedure?.name}. The configured links determine which nodes run next. Read other prompts if needed as supporting information.")
+        val nodes = checkNotNull(definition.flow).nodes
+        val action = nodes.firstOrNull { it.id == definition.flowNodeId } as? TaskNode.Action
+        val branch = nodes.firstOrNull { it.id == action?.nextNodeId } as? TaskNode.Branch
+        val outputRules = branch?.rules.orEmpty().filter { it.kind != TaskRuleKind.TIME }
+        val fields = outputRules.map { it.field.trim() }.filter(String::isNotEmpty).distinct()
+        if (fields.isNotEmpty()) {
+            appendLine("The next branch reads the node result. Put available values in a final JSON object at these field paths: ${JsonArray(fields.map(::JsonPrimitive))}.")
+        } else if (outputRules.isNotEmpty()) {
+            appendLine("The next branch compares the entire node result. Return the corresponding number or text as the final result.")
+        }
+    } else {
+        appendLine("Use the task overview to decide what this run needs. Finish when the task's completion condition is met.")
+    }
+    if (definition.hasFlow || definition.mode == TaskMode.REGENERATE || definition.procedure?.execution == PromptMode.REVIEW) {
         appendLine("Task overview:")
         appendLine(definition.prompt)
     }
@@ -388,6 +469,9 @@ internal fun readAutomationPrompt(definition: TaskDefinition, name: String?): Js
 internal fun automationDefinitionForQuery(definition: TaskDefinition, scheduled: Boolean) =
     JsonInstant.encodeToJsonElement(definition.copy(
         executionPrompts = if (scheduled) emptyList() else definition.executionPrompts.map { it.copy(steps = emptyList()) },
+        flow = if (scheduled) null else definition.flow,
+        flowNodeId = null,
+        flowPreviousActionId = null,
     ))
 
 private fun requireAutomationTask(task: AutomationTask?, assistantId: String, revision: String?): AutomationTask {
@@ -470,7 +554,7 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
     }
     val saved = current?.let { JsonInstant.encodeToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
     val merged = saved.toMutableMap().apply {
-        putAll(changes - "allowedTriggerTaskIds")
+        putAll(changes - setOf("allowedTriggerTaskIds", "flowNodeId", "flowPreviousActionId"))
         (changes["schedule"] as? JsonObject)?.let { schedule ->
             put("schedule", JsonObject((saved["schedule"] as? JsonObject).orEmpty().toMutableMap().apply {
                 putAll(schedule)

@@ -170,18 +170,32 @@ data class TaskDefinition(
     val executionPrompts: List<TaskExecutionPrompt> = emptyList(),
     // Only populated on the run snapshot. Resume from the same procedure after tool approval.
     val procedureIndex: Int? = null,
+    val flow: TaskFlow? = null,
+    val flowNodeId: String? = null,
+    val flowPreviousActionId: String? = null,
 ) {
     val procedure get() = procedureIndex?.let { executionPrompts[it] }
     val directOnly get() = executionPrompts.isNotEmpty() && executionPrompts.all { it.execution == PromptMode.DIRECT }
 
-    val needsPromptChoice get() = executionPrompts.size > 1 && !directOnly
+    val hasFlow get() = flow?.nodes?.isNotEmpty() == true
+    val needsPromptChoice get() = !hasFlow && executionPrompts.size > 1 && !directOnly
     internal val canSelectRecording get() = needsPromptChoice && procedureIndex == null &&
         executionPrompts.any { it.execution != PromptMode.AI }
 
     internal fun forRun(): TaskDefinition {
+        val first = flow?.nodes?.firstOrNull()
+        if (first != null) return atFlowNode(first.id, previousActionId = null)
         return if (directOnly || executionPrompts.singleOrNull()?.execution == PromptMode.REVIEW) {
             copy(procedureIndex = 0)
         } else this
+    }
+
+    internal fun atFlowNode(nodeId: String, previousActionId: String?): TaskDefinition {
+        val node = checkNotNull(flow).nodes.single { it.id == nodeId }
+        val index = (node as? TaskNode.Action)?.let { action ->
+            executionPrompts.indexOfFirst { it.matchesName(action.promptName) }.also { check(it >= 0) }
+        }
+        return copy(flowNodeId = node.id, flowPreviousActionId = previousActionId, procedureIndex = index)
     }
 
     internal fun selectRecording(name: String): TaskDefinition {
@@ -193,14 +207,17 @@ data class TaskDefinition(
     }
 
     internal fun nextProcedure(): TaskDefinition? {
-        if (!directOnly) return null
+        if (hasFlow || !directOnly) return null
         val next = (procedureIndex ?: return null) + 1
         return if (next in executionPrompts.indices) copy(procedureIndex = next) else null
     }
 
-    /** Never trust tool arguments, run state or execution modes embedded in a model-supplied definition. */
+    /** Restore recorded calls, keep saved routes when omitted, and clear per-run state. */
     internal fun preserveRecordings(previous: TaskDefinition?): TaskDefinition = copy(
         procedureIndex = null,
+        flow = flow ?: previous?.flow,
+        flowNodeId = null,
+        flowPreviousActionId = null,
         executionPrompts = executionPrompts.map { entry ->
             val old = previous?.executionPrompts?.find { it.matchesName(entry.name) && it.prompt == entry.prompt }
             old?.copy(name = entry.name) ?: TaskExecutionPrompt(entry.name, entry.prompt)
@@ -225,6 +242,10 @@ data class TaskDefinition(
             "请填写任务说明"
         }
         executionPrompts.validateExecutionPrompts()
+        if (hasFlow) {
+            require(executionPrompts.isNotEmpty()) { "请至少添加一个执行节点" }
+            checkNotNull(flow).validate(executionPrompts)
+        }
     }
 
     /** Called once after reserving a follow-up run; approval continuations keep this run's messages. */
