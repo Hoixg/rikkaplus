@@ -131,6 +131,7 @@ class SettingsStore internal constructor(
 
         // 提供商
         val PROVIDERS = stringPreferencesKey("providers")
+        val CHATGPT_REGISTRATIONS = stringPreferencesKey("chatgpt_registrations")
 
         // 助手
         val SELECT_ASSISTANT = stringPreferencesKey("select_assistant")
