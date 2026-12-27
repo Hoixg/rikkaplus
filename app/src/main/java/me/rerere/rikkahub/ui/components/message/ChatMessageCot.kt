@@ -31,9 +31,11 @@ import kotlinx.serialization.json.contentOrNull
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.mcp.toolDisplayName
 import me.rerere.rikkahub.data.ai.tools.local.MEDIA_GENERATE_TOOL
 import me.rerere.rikkahub.data.ai.tools.local.MEDIA_TASK_CANCEL_TOOL
 import me.rerere.rikkahub.data.ai.tools.local.MEDIA_TASK_READ_TOOL
+import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIRegistry
 import me.rerere.rikkahub.ui.modifier.shimmer
@@ -80,6 +82,7 @@ fun ThinkingStepsSummary(
     steps: List<ThinkingStep>,
     loading: Boolean,
     modifier: Modifier = Modifier,
+    assistant: Assistant? = null,
 ) {
     val activeStep = steps.lastOrNull()?.takeIf { loading && it.isRunning() }
     // 只在阶段变化时（换了思考标题、换了工具、进入汇总）播放切换动画；
@@ -109,9 +112,10 @@ fun ThinkingStepsSummary(
             is ThinkingStep.ToolStep -> {
                 val tool = step.tool
                 SummaryText(
-                    text = ToolUIRegistry.resolve(tool.toolName).title(
-                        ToolUIContext(tool = tool, arguments = tool.inputAsJson(), content = null, loading = true)
-                    ),
+                    text = rememberMcpServer(tool.toolName, assistant)?.toolDisplayName(tool.toolName)
+                        ?: ToolUIRegistry.resolve(tool.toolName).title(
+                            ToolUIContext(tool = tool, arguments = tool.inputAsJson(), content = null, loading = true)
+                        ),
                     loading = true,
                 )
             }

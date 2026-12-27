@@ -11,6 +11,7 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.mcp.isValidMcpName
+import me.rerere.rikkahub.data.ai.mcp.mcpToolName
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.ai.tools.local.PHONE_USE_TOOL_NAME
@@ -101,14 +102,14 @@ class ChatToolFactory(
                 addAll(createConversationTools(conversationRepository, assistant.id))
             }
             addAll(workspaceTools)
-            if (assistant.enabledSkills.isNotEmpty()) {
-                addAll(
-                    createSkillTools(
-                        enabledSkills = assistant.enabledSkills,
-                        allSkills = skillManager.listSkills(),
-                    )
+            addAll(
+                createSkillTools(
+                    enabledSkills = assistant.enabledSkills,
+                    allSkills = if (assistant.enabledSkills.isEmpty()) emptyList() else skillManager.listSkills(),
+                    mcpSkills = mcpManager.getAvailableSkills(assistant),
+                    readMcpSkill = mcpManager::readSkill,
                 )
-            }
+            )
 
             val mcpTools = mcpManager.getAllAvailableTools(assistant)
             val invalidNames = mcpTools
@@ -121,7 +122,7 @@ class ChatToolFactory(
             mcpTools.forEach { (serverId, serverName, tool) ->
                 add(
                     Tool(
-                        name = "mcp__${serverName}__${tool.name}",
+                        name = mcpToolName(serverName, tool.name),
                         description = tool.description ?: "",
                         parameters = { tool.inputSchema },
                         needsApproval = { tool.needsApproval },

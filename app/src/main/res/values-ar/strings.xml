@@ -136,7 +136,7 @@
   <string name="assistant_page_tab_basic">الإعدادات الأساسية</string>
   <string name="assistant_page_tab_extensions">الإضافات</string>
   <string name="assistant_page_tab_local_tools">الأدوات المحلية</string>
-  <string name="assistant_page_tab_mcp">MCP</string>
+  <string name="assistant_page_tab_mcp">الموصلات (MCP)</string>
   <string name="assistant_page_tab_memory">الذاكرة</string>
   <string name="assistant_page_tab_prompt">المطالبات</string>
   <string name="assistant_page_tab_request">طلب مخصص</string>
@@ -484,7 +484,7 @@
   <string name="log_page_record_requests">تسجيل الطلبات</string>
   <string name="log_page_record_requests_desc">التقاط رؤوس الطلبات وأجسامها والبيانات الوصفية للاستجابة</string>
   <string name="mcp_picker_syncing">جارٍ مزامنة خوادم MCP...</string>
-  <string name="mcp_picker_title">خوادم MCP</string>
+  <string name="mcp_picker_title">الموصلات (MCP)</string>
   <string name="menu">القائمة</string>
   <string name="menu_page_afternoon_greeting">مساء الخير\uD83D\uDC4B</string>
   <string name="menu_page_evening_greeting">مساء الخير👋</string>
@@ -845,7 +845,7 @@
   <string name="setting_mcp_page_sse_url_placeholder">https://example.com/sse</string>
   <string name="setting_mcp_page_streamable_http_url_desc">عنوان URL لخادم Streamable HTTP</string>
   <string name="setting_mcp_page_streamable_http_url_placeholder">https://example.com/mcp</string>
-  <string name="setting_mcp_page_title">MCP</string>
+  <string name="setting_mcp_page_title">الموصلات (MCP)</string>
   <string name="setting_mcp_page_tools">الأدوات</string>
   <string name="setting_mcp_page_tools_unavailable_message">تعذّر عرض قائمة الأدوات عند إضافة خادم MCP، يرجى التحقق مرة أخرى بعد الإضافة</string>
   <string name="setting_mcp_page_transport_type">نوع النقل</string>
@@ -915,7 +915,7 @@
   <string name="setting_page_extensions_desc">إدارة حقن المطالبات والمهارات والمزيد</string>
   <string name="setting_page_general_settings">الإعدادات العامة</string>
   <string name="setting_page_interaction_notification_settings">التفاعل &amp;amp; الإشعارات</string>
-  <string name="setting_page_mcp">MCP</string>
+  <string name="setting_page_mcp">الموصلات (MCP)</string>
   <string name="setting_page_mcp_desc">تكوين خوادم MCP</string>
   <string name="setting_page_message_display_settings">عرض الرسائل</string>
   <string name="setting_page_model_and_services">النماذج والخدمات</string>

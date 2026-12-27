@@ -204,7 +204,7 @@
   <string name="backup_page_unknown_error">เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ</string>
   <string name="assistant_page_tab_extensions">ส่วนขยาย</string>
   <string name="assistant_page_tab_local_tools">เครื่องมือภายในเครื่อง</string>
-  <string name="assistant_page_tab_mcp">MCP</string>
+  <string name="assistant_page_tab_mcp">ตัวเชื่อมต่อ (MCP)</string>
   <string name="assistant_page_tab_memory">ความจำ</string>
   <string name="assistant_page_tab_prompt">พรอมต์</string>
   <string name="assistant_page_tab_request">คำขอกำหนดเอง</string>
@@ -437,7 +437,7 @@
   <string name="language_spanish">🇪🇸 Español</string>
   <string name="language_traditional_chinese">🇨🇳 繁體中文</string>
   <string name="mcp_picker_syncing">กำลังซิงค์เซิร์ฟเวอร์ MCP...</string>
-  <string name="mcp_picker_title">เซิร์ฟเวอร์ MCP</string>
+  <string name="mcp_picker_title">ตัวเชื่อมต่อ (MCP)</string>
   <string name="menu">เมนู</string>
   <string name="menu_page_afternoon_greeting">สวัสดีตอนบ่าย\uD83D\uDC4B</string>
   <string name="menu_page_evening_greeting">สวัสดีตอนเย็น\uD83D\uDC4B</string>
@@ -736,7 +736,7 @@
   <string name="setting_mcp_page_sse_url_placeholder">https://example.com/sse</string>
   <string name="setting_mcp_page_streamable_http_url_desc">ที่อยู่ URL สำหรับเซิร์ฟเวอร์ Streamable HTTP</string>
   <string name="setting_mcp_page_streamable_http_url_placeholder">https://example.com/mcp</string>
-  <string name="setting_mcp_page_title">MCP</string>
+  <string name="setting_mcp_page_title">ตัวเชื่อมต่อ (MCP)</string>
   <string name="setting_mcp_page_header_name_placeholder">เช่น: Authorization</string>
   <string name="setting_mcp_page_header_value">ค่าส่วนหัว</string>
   <string name="setting_mcp_page_header_value_placeholder">เช่น: Bearer token123</string>
@@ -790,7 +790,7 @@
   <string name="setting_page_extensions_desc">จัดการการแทรกพรอมต์ ทักษะ และอื่น ๆ</string>
   <string name="setting_page_general_settings">การตั้งค่าทั่วไป</string>
   <string name="setting_page_interaction_notification_settings">การโต้ตอบ &amp; การแจ้งเตือน</string>
-  <string name="setting_page_mcp">MCP</string>
+  <string name="setting_page_mcp">ตัวเชื่อมต่อ (MCP)</string>
   <string name="setting_page_mcp_desc">กำหนดค่าเซิร์ฟเวอร์ MCP</string>
   <string name="setting_page_message_display_settings">การแสดงข้อความ</string>
   <string name="setting_page_model_and_services">โมเดล &amp; บริการ</string>
