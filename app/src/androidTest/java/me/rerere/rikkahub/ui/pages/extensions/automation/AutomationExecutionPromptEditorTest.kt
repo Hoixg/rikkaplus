@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import kotlinx.serialization.json.buildJsonObject
+import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RecordedCall
 import me.rerere.rikkahub.data.automation.TaskBranchRule
 import me.rerere.rikkahub.data.automation.TaskDefinition
@@ -126,5 +127,34 @@ class AutomationExecutionPromptEditorTest {
         ui.onNodeWithText("分时处理").performClick()
         ui.onNodeWithText("开始时间").assertIsDisplayed()
         ui.onNodeWithText("结束时间").assertIsDisplayed()
+    }
+
+    @Test
+    fun directNodeShowsNextRouteAndCanAppendOutput() {
+        val prompt = TaskExecutionPrompt("巡检", "检查库存", PromptMode.DIRECT, listOf(RecordedCall("check_stock", buildJsonObject {})))
+        val check = TaskNode.Action("check", "巡检")
+        val definition = mutableStateOf(TaskDefinition(executionPrompts = listOf(prompt), flow = TaskFlow(listOf(check))))
+        ui.setContent {
+            MaterialTheme {
+                AutomationExecutionPromptEditor(definition.value, "output-test") { definition.value = it }
+            }
+        }
+
+        ui.onNodeWithText("下一步", useUnmergedTree = true).assertIsDisplayed().performClick()
+        ui.onNodeWithText("设置下一步").assertIsDisplayed()
+        ui.onNodeWithText("取消").performClick()
+        ui.onNodeWithText("添加节点").performClick()
+        ui.onNodeWithText("输出文本").performClick()
+        ui.onNodeWithText("工具来源 · 最后调用的工具").performClick()
+        ui.onNodeWithText("check_stock").performClick()
+        ui.onAllNodesWithText("JSON 字段（可选）", useUnmergedTree = true)[0].assertIsDisplayed()
+        ui.onNodeWithText("添加", substring = false).performClick()
+
+        ui.runOnIdle {
+            val nodes = checkNotNull(definition.value.flow).nodes
+            val output = nodes.last() as TaskNode.Output
+            assertEquals("check_stock", output.toolName)
+            assertEquals(check.copy(nextNodeId = output.id), nodes.first())
+        }
     }
 }

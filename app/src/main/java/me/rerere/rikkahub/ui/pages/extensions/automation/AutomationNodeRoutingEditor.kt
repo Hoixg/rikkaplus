@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
@@ -34,6 +36,7 @@ import me.rerere.rikkahub.data.automation.TaskRuleOperator
 import me.rerere.rikkahub.data.automation.validate
 import me.rerere.rikkahub.ui.components.automation.automationChoiceItem
 import me.rerere.rikkahub.data.automation.conditionLabel
+import me.rerere.rikkahub.data.automation.isResultFieldPath
 import me.rerere.rikkahub.data.automation.label
 import me.rerere.rikkahub.data.automation.title
 import me.rerere.rikkahub.ui.components.ui.CardGroup
@@ -46,6 +49,7 @@ internal fun AutomationNodeRoutingEditor(
     laterNodes: List<TaskNode>,
     inserting: Boolean,
     converting: Boolean,
+    earlierTools: List<String>,
     nameTaken: (String) -> Boolean,
     onDismiss: () -> Unit,
     onConfirm: (TaskNode) -> Unit,
@@ -55,14 +59,23 @@ internal fun AutomationNodeRoutingEditor(
         restore = { JsonInstant.decodeFromString<TaskNode>(it) },
     )) { mutableStateOf(node) }
     var expandedRule by rememberSaveable(node.id) { mutableStateOf<Int?>(null) }
+    val originalOutput = node as? TaskNode.Output
+    var customTool by rememberSaveable(node.id) {
+        mutableStateOf(originalOutput?.toolName?.let { it.isNotBlank() && it !in earlierTools } == true)
+    }
+    var occurrence by rememberSaveable(node.id) { mutableStateOf(originalOutput?.toolOccurrence?.toString().orEmpty()) }
+    val occurrenceNumber = occurrence.toIntOrNull()?.takeIf { it > 0 }
     val branch = draft as? TaskNode.Branch
     val validation = branch?.rules?.map { rule ->
         runCatching { rule.validate() }.exceptionOrNull()?.message
     }.orEmpty()
-    val valid = branch == null || (
-        branch.name.isNotBlank() && !nameTaken(branch.name) &&
-            branch.rules.isNotEmpty() && validation.all { it == null }
-        )
+    val valid = when (val current = draft) {
+        is TaskNode.Action -> true
+        is TaskNode.Output -> current.name.isNotBlank() && !nameTaken(current.name) && current.field.isResultFieldPath() &&
+            (!customTool || current.toolName.isNotBlank()) && (occurrence.isBlank() || occurrenceNumber != null)
+        is TaskNode.Branch -> current.name.isNotBlank() && !nameTaken(current.name) &&
+            current.rules.isNotEmpty() && validation.all { it == null }
+    }
     val destinations = listOf(null to "结束任务") + laterNodes.map { it.id to it.title }
 
     fun editRule(index: Int, change: (TaskBranchRule) -> TaskBranchRule) {
@@ -82,6 +95,7 @@ internal fun AutomationNodeRoutingEditor(
 
     AutomationPromptEditorSheet(
         title = when {
+            node is TaskNode.Output -> if (inserting) "添加输出文本" else "编辑输出文本"
             inserting -> "添加分流节点"
             node is TaskNode.Branch -> "分流规则"
             else -> "设置下一步"
@@ -89,7 +103,18 @@ internal fun AutomationNodeRoutingEditor(
         confirmLabel = if (inserting) "添加" else "完成",
         confirmEnabled = valid,
         onDismiss = onDismiss,
-        onConfirm = { onConfirm(branch?.copy(name = branch.name.trim()) ?: draft) },
+        onConfirm = {
+            onConfirm(when (val current = draft) {
+                is TaskNode.Action -> current
+                is TaskNode.Branch -> current.copy(name = current.name.trim())
+                is TaskNode.Output -> current.copy(
+                    name = current.name.trim(),
+                    field = current.field.trim(),
+                    toolName = current.toolName.trim(),
+                    toolOccurrence = occurrenceNumber,
+                )
+            })
+        },
     ) {
         if (converting) Text(
             "设置后会按节点之间的路线运行。请确认每个节点的去向。",
@@ -102,6 +127,44 @@ internal fun AutomationNodeRoutingEditor(
                 NodeDropdown("下一步", current.nextNodeId, destinations) {
                     draft = current.copy(nextNodeId = it)
                 }
+            }
+            is TaskNode.Output -> {
+                NodeField("节点名称", current.name, error = if (nameTaken(current.name)) "节点名称不能重复" else null) {
+                    draft = current.copy(name = it)
+                }
+                val choices: List<Pair<String?, String>> = listOf("" to "最后调用的工具") +
+                    earlierTools.map { it to it } + (null to "手动填写工具名称")
+                NodeDropdown("工具来源", if (customTool) null else current.toolName, choices) { tool ->
+                    customTool = tool == null
+                    occurrence = ""
+                    draft = current.copy(toolName = tool.orEmpty())
+                }
+                if (customTool) {
+                    NodeField("工具名称", current.toolName, placeholder = "例如 termux_run_command") {
+                        draft = current.copy(toolName = it)
+                    }
+                }
+                if (current.toolName.isNotBlank()) {
+                    NodeField(
+                        "同名工具第几次调用（可选）",
+                        occurrence,
+                        placeholder = "留空取最后一次",
+                        error = if (occurrence.isBlank() || occurrenceNumber != null) null else "请输入从 1 开始的整数",
+                        keyboardType = KeyboardType.Number,
+                    ) { occurrence = it }
+                }
+                Text(
+                    "只读取本轮上一个执行节点的工具结果。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                NodeField(
+                    "JSON 字段（可选）",
+                    current.field,
+                    placeholder = "留空输出完整工具结果",
+                    error = if (current.field.isResultFieldPath()) null else "字段路径应使用点分隔",
+                ) { draft = current.copy(field = it) }
+                NodeDropdown("下一步", current.nextNodeId, destinations) { draft = current.copy(nextNodeId = it) }
             }
             is TaskNode.Branch -> {
                 val duplicate = nameTaken(current.name)
@@ -236,6 +299,7 @@ private fun NodeField(
     value: String,
     placeholder: String? = null,
     error: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
     onChange: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -246,6 +310,7 @@ private fun NodeField(
         placeholder = placeholder?.let { { Text(it) } },
         supportingText = error?.let { { Text(it) } },
         singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         isError = error != null,
         shape = MaterialTheme.shapes.large,
     )

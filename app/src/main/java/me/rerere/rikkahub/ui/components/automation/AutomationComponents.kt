@@ -45,13 +45,17 @@ import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.FileEdit
 import me.rerere.hugeicons.stroke.GitBranch
 import me.rerere.hugeicons.stroke.Play
+import me.rerere.hugeicons.stroke.Text
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.data.automation.conditionLabel
+import me.rerere.rikkahub.data.automation.linearNextNodeId
+import me.rerere.rikkahub.data.automation.sourceLabel
 import me.rerere.rikkahub.data.automation.title
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
@@ -143,7 +147,7 @@ internal fun AutomationDefinitionDetails(definition: TaskDefinition, settings: S
     }
 }
 
-internal enum class PromptPanel { ADD, CONTENT, STEPS, DELETE, ROUTE, INSERT_ACTION, INSERT_BRANCH }
+internal enum class PromptPanel { ADD, CONTENT, STEPS, DELETE, ROUTE, INSERT_ACTION, INSERT_BRANCH, INSERT_OUTPUT }
 
 internal fun TaskDefinition.visibleNodes(): List<TaskNode> = flow?.nodes ?: executionPrompts.map { prompt ->
     TaskNode.Action(id = prompt.name, promptName = prompt.name)
@@ -165,6 +169,7 @@ internal fun AutomationTaskFlow(
         if (node.id !in connected) return@forEach
         when (node) {
             is TaskNode.Action -> node.nextNodeId?.let { connected += it }
+            is TaskNode.Output -> node.nextNodeId?.let { connected += it }
             is TaskNode.Branch -> {
                 node.fallbackNodeId?.let { connected += it }
                 node.rules.mapNotNullTo(connected) { it.targetNodeId }
@@ -205,9 +210,9 @@ internal fun AutomationTaskFlow(
 
         nodes.forEachIndexed { index, node ->
             key(node.id) {
-                val previous = nodes.getOrNull(index - 1) as? TaskNode.Action
+                val previous = nodes.getOrNull(index - 1)
                 val linkFromAbove = (index == 0 && (hasFlow || sequential)) ||
-                    (index > 0 && (sequential || previous?.nextNodeId == node.id))
+                    (index > 0 && (sequential || previous?.linearNextNodeId == node.id))
                 if (linkFromAbove) {
                     Spacer(
                         Modifier.padding(start = 31.dp).size(width = 2.dp, height = 14.dp)
@@ -221,14 +226,15 @@ internal fun AutomationTaskFlow(
                     is TaskNode.Action -> definition.executionPrompts.firstOrNull { it.matchesName(node.promptName) }?.let { entry ->
                         val next = nodes.getOrNull(index + 1)
                         val destination = when {
-                            hasFlow && (next == null || node.nextNodeId != next.id) ->
+                            hasFlow && (entry.execution == PromptMode.DIRECT || next == null || node.nextNodeId != next.id) ->
                                 titles[node.nextNodeId] ?: "结束任务"
-                            sequential && next == null -> "结束任务"
+                            sequential -> next?.title ?: "结束任务"
                             else -> null
                         }
                         ExecutionNodeCard(entry, index, destination, unlinked, onOpen)
                     }
                     is TaskNode.Branch -> BranchNodeCard(node, index, titles, unlinked, onOpen)
+                    is TaskNode.Output -> OutputNodeCard(node, index, titles[node.nextNodeId] ?: "结束任务", unlinked, onOpen)
                 }
             }
         }
@@ -245,6 +251,7 @@ private fun ExecutionNodeCard(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val direct = entry.execution == PromptMode.DIRECT
     val stepSummary = if (entry.steps.isEmpty()) entry.execution.label else "${entry.execution.label} · ${entry.steps.size} 步"
     val previewClick = if (onOpen != null) Modifier else Modifier.clickable(
         onClickLabel = if (expanded) "收起提示词" else "查看提示词",
@@ -256,12 +263,13 @@ private fun ExecutionNodeCard(
                 subtitle = stepSummary,
                 unlinked = unlinked,
                 branch = false,
+                icon = HugeIcons.FileEdit,
                 modifier = if (onOpen == null) Modifier else Modifier.clickable(onClickLabel = "打开 Markdown") {
                     onOpen(index, PromptPanel.CONTENT)
                 },
                 trailing = {
                     if (onOpen != null) {
-                        NodeActions(index, onOpen, canSetNext = true)
+                        NodeActions(index, onOpen, canSetNext = !direct)
                     } else {
                         Icon(
                             if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
@@ -281,7 +289,9 @@ private fun ExecutionNodeCard(
                     TextButton(onClick = { onOpen(index, PromptPanel.STEPS) }) { Text("执行步骤") }
                 }
             }
-            if (destination != null) {
+            if (direct) {
+                LinearRouteRow(destination ?: "未设置", onOpen?.let { { it(index, PromptPanel.ROUTE) } })
+            } else if (destination != null) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 23.dp, end = 14.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -305,6 +315,43 @@ private fun ExecutionNodeCard(
 }
 
 @Composable
+private fun OutputNodeCard(
+    node: TaskNode.Output,
+    index: Int,
+    destination: String,
+    unlinked: Boolean,
+    onOpen: ((Int, PromptPanel) -> Unit)?,
+) {
+    val edit = onOpen?.let { { it(index, PromptPanel.ROUTE) } }
+    Surface(shape = MaterialTheme.shapes.large, color = CustomColors.listItemColors.containerColor) {
+        Column {
+            NodeCardHeader(
+                title = node.name,
+                subtitle = if (node.field.isBlank()) node.sourceLabel else "${node.sourceLabel} · ${node.field}",
+                unlinked = unlinked,
+                branch = false,
+                icon = HugeIcons.Text,
+                modifier = if (edit == null) Modifier else Modifier.clickable(onClickLabel = "编辑输出文本", onClick = edit),
+                trailing = { onOpen?.let { NodeActions(index, it, canSetNext = false) } },
+            )
+            LinearRouteRow(destination, edit)
+        }
+    }
+}
+
+@Composable
+private fun LinearRouteRow(destination: String, onClick: (() -> Unit)?) {
+    Surface(
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        val action = if (onClick == null) Modifier else Modifier.clickable(onClickLabel = "设置下一步", onClick = onClick)
+        RouteRow("下一步", destination, action)
+    }
+}
+
+@Composable
 private fun BranchNodeCard(
     node: TaskNode.Branch,
     index: Int,
@@ -323,6 +370,7 @@ private fun BranchNodeCard(
                 subtitle = "分流节点",
                 unlinked = unlinked,
                 branch = true,
+                icon = HugeIcons.GitBranch,
                 trailing = { onOpen?.let { NodeActions(index, it, canSetNext = false) } },
             )
             Surface(
@@ -343,10 +391,10 @@ private fun BranchNodeCard(
 }
 
 @Composable
-private fun RouteRow(condition: String, destination: String) {
+private fun RouteRow(condition: String, destination: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -362,6 +410,7 @@ private fun NodeCardHeader(
     subtitle: String,
     unlinked: Boolean,
     branch: Boolean,
+    icon: ImageVector,
     modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit,
 ) {
@@ -371,7 +420,7 @@ private fun NodeCardHeader(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NodeIcon(if (branch) HugeIcons.GitBranch else HugeIcons.FileEdit, branch)
+        NodeIcon(icon, branch)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmallEmphasized)
             Text(subtitle, color = if (branch) colors.onSecondaryContainer else colors.onSurfaceVariant,

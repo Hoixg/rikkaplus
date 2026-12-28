@@ -31,6 +31,17 @@ sealed interface TaskNode {
         val rules: List<TaskBranchRule> = emptyList(),
         val fallbackNodeId: String? = null,
     ) : TaskNode
+
+    @Serializable
+    @SerialName("output")
+    data class Output(
+        override val id: String,
+        val name: String = "输出文本",
+        val field: String = "",
+        val nextNodeId: String? = null,
+        val toolName: String = "",
+        val toolOccurrence: Int? = null,
+    ) : TaskNode
 }
 
 @Serializable
@@ -53,6 +64,21 @@ internal val TaskNode.title: String
     get() = when (this) {
         is TaskNode.Action -> promptName
         is TaskNode.Branch -> name
+        is TaskNode.Output -> name
+    }
+
+internal val TaskNode.linearNextNodeId: String?
+    get() = when (this) {
+        is TaskNode.Action -> nextNodeId
+        is TaskNode.Output -> nextNodeId
+        is TaskNode.Branch -> null
+    }
+
+internal val TaskNode.Output.sourceLabel: String
+    get() = when {
+        toolName.isBlank() -> "最后调用的工具"
+        toolOccurrence != null -> "${toolName.trim()}（第 $toolOccurrence 次）"
+        else -> "最近一次 ${toolName.trim()}"
     }
 
 internal val TaskRuleKind.label: String
@@ -98,6 +124,10 @@ internal fun TaskFlow.validate(prompts: List<TaskExecutionPrompt>) {
         }
         when (node) {
             is TaskNode.Action -> checkDestination(node.nextNodeId)
+            is TaskNode.Output -> {
+                node.validate()
+                checkDestination(node.nextNodeId)
+            }
             is TaskNode.Branch -> {
                 require(node.name.isNotBlank()) { "请填写分流节点名称" }
                 require(node.rules.isNotEmpty()) { "请为「${node.name}」添加分流规则" }
@@ -111,15 +141,21 @@ internal fun TaskFlow.validate(prompts: List<TaskExecutionPrompt>) {
     }
 }
 
+internal fun TaskNode.Output.validate() {
+    require(name.isNotBlank()) { "请填写输出节点名称" }
+    requireValidResultField(field)
+    require(toolOccurrence == null || toolName.isNotBlank() && toolOccurrence > 0) {
+        "调用次数须从 1 开始，并指定工具名称"
+    }
+}
+
 internal fun TaskNode.Branch.selectDestination(minuteOfDay: Int, input: JsonElement?): String? {
     val match = rules.firstOrNull { it.matches(minuteOfDay, input) }
     return if (match != null) match.targetNodeId else fallbackNodeId
 }
 
 internal fun TaskBranchRule.validate() {
-    if (kind != TaskRuleKind.TIME && field.isNotBlank()) {
-        require(field.trim().split('.').none { it.isBlank() }) { "字段路径应使用点分隔" }
-    }
+    if (kind != TaskRuleKind.TIME) requireValidResultField(field)
     when (kind) {
         TaskRuleKind.TIME -> {
             val start = timeMinutes(value)
@@ -148,7 +184,7 @@ private fun TaskBranchRule.matches(minuteOfDay: Int, input: JsonElement?): Boole
         return if (start < end) minuteOfDay in start until end else minuteOfDay >= start || minuteOfDay < end
     }
 
-    val actual = input.primitiveAt(field.trim()) ?: return false
+    val actual = input.resultAt(field.trim()) as? JsonPrimitive ?: return false
     if (kind == TaskRuleKind.NUMBER) {
         val number = actual.content.trim().toBigDecimalOrNull() ?: return false
         val reference = value.trim().toBigDecimalOrNull() ?: return false
@@ -179,7 +215,14 @@ private fun timeMinutes(value: String): Int? = localTimePattern.matchEntire(valu
     it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt()
 }
 
-private fun JsonElement?.primitiveAt(path: String): JsonPrimitive? {
+private fun requireValidResultField(field: String) {
+    require(field.isResultFieldPath()) { "字段路径应使用点分隔" }
+}
+
+internal fun String.isResultFieldPath(): Boolean =
+    isBlank() || trim().split('.').none { it.isBlank() }
+
+internal fun JsonElement?.resultAt(path: String): JsonElement? {
     var element = this
     if (path.isNotEmpty()) {
         for (segment in path.split('.')) {
@@ -190,5 +233,5 @@ private fun JsonElement?.primitiveAt(path: String): JsonPrimitive? {
             } ?: return null
         }
     }
-    return (element as? JsonPrimitive)?.takeUnless { it is JsonNull }
+    return element?.takeUnless { it is JsonNull }
 }

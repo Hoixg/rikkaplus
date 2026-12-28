@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.FileEdit
 import me.rerere.hugeicons.stroke.GitBranch
+import me.rerere.hugeicons.stroke.Text
 import me.rerere.rikkahub.data.automation.PromptMode
 import me.rerere.rikkahub.data.automation.RecordedCall
 import me.rerere.rikkahub.data.automation.TaskBranchRule
@@ -152,6 +153,12 @@ internal fun AutomationExecutionPromptEditor(
                         headlineContent = { Text("分流节点") },
                         supportingContent = { Text("按条件选择下一步") },
                     )
+                    if (nodes.take(index).any { it is TaskNode.Action }) item(
+                        onClick = { panel = PromptPanel.INSERT_OUTPUT },
+                        leadingContent = { CardGroupIcon(HugeIcons.Text) },
+                        headlineContent = { Text("输出文本") },
+                        supportingContent = { Text("把上一步的工具结果写到聊天中") },
+                    )
                 }
             },
             confirmButton = { TextButton(onClick = dismiss) { Text("取消") } },
@@ -181,21 +188,24 @@ internal fun AutomationExecutionPromptEditor(
             },
             onDismiss = dismiss,
         ) { Text(if (definition.flow == null) "将移除「${node.title}」。" else "移除「${node.title}」，指向它的路线将改为结束任务。") }
-        PromptPanel.ROUTE, PromptPanel.INSERT_BRANCH -> {
+        PromptPanel.ROUTE, PromptPanel.INSERT_BRANCH, PromptPanel.INSERT_OUTPUT -> {
             val editingFlow = rememberSaveable(index, panel, saver = Saver<TaskFlow, String>(
                 save = { JsonInstant.encodeToString(it) }, restore = { JsonInstant.decodeFromString<TaskFlow>(it) },
             )) { definition.flow ?: linearFlow(prompts) }
-            val inserting = panel == PromptPanel.INSERT_BRANCH
+            val inserting = panel == PromptPanel.INSERT_BRANCH || panel == PromptPanel.INSERT_OUTPUT
             val source = if (inserting) {
-                val id = rememberSaveable { Uuid.random().toString() }
+                val id = rememberSaveable(index, panel) { Uuid.random().toString() }
+                val output = panel == PromptPanel.INSERT_OUTPUT
+                val baseName = if (output) "输出文本" else "分流"
                 val name = generateSequence(1) { it + 1 }
-                    .map { if (it == 1) "分流" else "分流 $it" }
+                    .map { if (it == 1) baseName else "$baseName $it" }
                     .first { candidate -> nodes.none { it.title.equals(candidate, ignoreCase = true) } }
-                TaskNode.Branch(
+                val next = editingFlow.nodes.getOrNull(index)?.id
+                if (output) TaskNode.Output(id, name, nextNodeId = next) else TaskNode.Branch(
                     id,
                     name,
                     rules = listOf(TaskBranchRule(TaskRuleKind.TIME)),
-                    fallbackNodeId = editingFlow.nodes.getOrNull(index)?.id,
+                    fallbackNodeId = next,
                 )
             } else {
                 editingFlow.nodes.getOrNull(index)
@@ -205,6 +215,11 @@ internal fun AutomationExecutionPromptEditor(
                 laterNodes = editingFlow.nodes.drop(if (inserting) index else index + 1),
                 inserting = inserting,
                 converting = definition.flow == null && prompts.isNotEmpty(),
+                earlierTools = if (source is TaskNode.Output) {
+                    editingFlow.nodes.take(index).filterIsInstance<TaskNode.Action>()
+                        .flatMap { action -> prompts.firstOrNull { it.matchesName(action.promptName) }?.steps.orEmpty() }
+                        .map(RecordedCall::tool).distinct()
+                } else emptyList(),
                 nameTaken = { name -> if (inserting) nodes.any { it.title.equals(name.trim(), ignoreCase = true) } else nameTaken(name) },
                 onDismiss = dismiss,
                 onConfirm = { edited ->
@@ -231,15 +246,16 @@ private fun TaskFlow.insertNode(index: Int, node: TaskNode): TaskFlow {
         rewired.add(index, node)
         return TaskFlow(rewired)
     }
-    val last = nodes.lastOrNull() as? TaskNode.Action
-    val existing = if (last != null && last.nextNodeId == null && nodes.none { it is TaskNode.Branch }) {
-        nodes.dropLast(1) + last.copy(nextNodeId = node.id)
+    val last = nodes.lastOrNull()
+    val existing = if (last != null && nodes.none { it is TaskNode.Branch }) {
+        nodes.dropLast(1) + last.replaceDestination(null, node.id)
     } else nodes
     return TaskFlow(existing + node)
 }
 
-private fun TaskNode.replaceDestination(from: String, to: String?): TaskNode = when (this) {
+private fun TaskNode.replaceDestination(from: String?, to: String?): TaskNode = when (this) {
     is TaskNode.Action -> if (nextNodeId == from) copy(nextNodeId = to) else this
+    is TaskNode.Output -> if (nextNodeId == from) copy(nextNodeId = to) else this
     is TaskNode.Branch -> copy(
         rules = rules.map { if (it.targetNodeId == from) it.copy(targetNodeId = to) else it },
         fallbackNodeId = if (fallbackNodeId == from) to else fallbackNodeId,

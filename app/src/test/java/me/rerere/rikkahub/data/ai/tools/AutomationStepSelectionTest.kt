@@ -122,6 +122,33 @@ class AutomationStepSelectionTest {
         assertEquals(TaskExecutionPrompt(prompt.name, prompt.prompt), clear.executionPrompts.single())
     }
 
+    @Test fun editingMarkdownAndUploadingVerifiedStepsKeepsTheExistingReplayMode() {
+        val input = json("""
+            {"action":"update","id":"$id","revision":"v1",
+             "prompt_edits":[{"prompt_name":"检查","old_text":"# 检查","new_text":"# 检查库存"}],
+             "recordings":[{"prompt_name":"检查","steps":[{"tool":"read","arguments":{"path":"test"}}]}]}
+        """)
+        val prepared = prepareAutomationMutation(input, task, assistant, listOf(message))
+        val saved = prepared.preparedDefinition(task.definition, listOf(message))
+        assertEquals(prompt.copy(prompt = "# 检查库存", steps = listOf(call)), saved.executionPrompts.single())
+
+        val result = taskSummary(task.copy(definition = saved), includeExecutionNodes = true)
+        assertEquals(
+            json("""{"name":"检查","execution":"DIRECT","saved_steps":1}"""),
+            result.getValue("execution_nodes").jsonArray.single(),
+        )
+        assertFalse("execution_nodes" in taskSummary(task))
+    }
+
+    @Test fun anExplicitReplayModeCannotSilentlySaveAnEmptyPrompt() {
+        val input = json("""
+            {"action":"create","id":"$id","definition":{"name":"日报","prompt":"检查","schedule":{},
+             "executionPrompts":[{"name":"检查","prompt":"# 检查","execution":"DIRECT"}]}}
+        """)
+        val error = runCatching { prepareAutomationMutation(input, null, assistant, listOf(message)) }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("recordings"))
+    }
+
     @Test fun paginationAndNewCallsDoNotChangeAnApprovedReference() {
         val messages = List(23) { message.copy(id = kotlin.uuid.Uuid.random()) }
         val page = listAutomationSteps(messages, null, 0)

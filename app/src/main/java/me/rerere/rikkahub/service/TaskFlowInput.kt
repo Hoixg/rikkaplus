@@ -11,13 +11,12 @@ import kotlinx.serialization.json.doubleOrNull
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.automation.resultAt
 import me.rerere.rikkahub.utils.JsonInstant
 
 /** Branches use the previous execution node's output, never messages from an earlier run. */
 internal fun flowBranchInput(messages: List<UIMessage>, nodeMessageId: Uuid): JsonElement? {
-    val start = messages.indexOfLast { it.id == nodeMessageId }
-    if (start < 0) return null
-    for (message in messages.subList(start + 1, messages.size).asReversed()) {
+    for (message in messages.afterFlowAction(nodeMessageId).asReversed()) {
         if (message.role != MessageRole.ASSISTANT) continue
         for (part in message.parts.asReversed()) {
             val texts = when (part) {
@@ -28,14 +27,44 @@ internal fun flowBranchInput(messages: List<UIMessage>, nodeMessageId: Uuid): Js
             }
             for (text in texts.asReversed()) {
                 val raw = text.text.trim()
-                if (raw.isNotEmpty()) return parseBranchInput(raw)
+                if (raw.isNotEmpty()) return parseFlowValue(raw)
             }
         }
     }
     return null
 }
 
-private fun parseBranchInput(raw: String): JsonElement {
+internal fun flowToolOutput(
+    messages: List<UIMessage>,
+    nodeMessageId: Uuid,
+    field: String,
+    toolName: String = "",
+    toolOccurrence: Int? = null,
+): String? {
+    val name = toolName.trim()
+    val calls = messages.afterFlowAction(nodeMessageId).asSequence()
+        .filter { it.role == MessageRole.ASSISTANT }
+        .flatMap { it.getTools().asSequence() }
+        .filter { it.isExecuted && (name.isEmpty() || it.toolName == name) }
+    val call = (if (toolOccurrence == null) calls.lastOrNull() else calls.elementAtOrNull(toolOccurrence - 1))
+        ?: return null
+    val texts = call.output.filterIsInstance<UIMessagePart.Text>().map { it.text }.filter(String::isNotBlank)
+    if (field.isBlank()) return texts.joinToString("\n").takeIf(String::isNotEmpty)
+    return texts.asReversed().firstNotNullOfOrNull { text ->
+        when (val value = parseFlowValue(text.trim()).resultAt(field.trim())) {
+            is JsonPrimitive -> value.content
+            null -> null
+            else -> value.toString()
+        }
+    }
+}
+
+private fun List<UIMessage>.afterFlowAction(nodeMessageId: Uuid): List<UIMessage> {
+    val start = indexOfLast { it.id == nodeMessageId }
+    return if (start < 0) emptyList() else subList(start + 1, size)
+}
+
+private fun parseFlowValue(raw: String): JsonElement {
     val ending = raw.length - 3
     val opening = if (raw.endsWith("```")) raw.substring(0, ending).lastIndexOf("```") else -1
     val value = if (opening >= 0) {

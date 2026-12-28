@@ -98,4 +98,37 @@ class TaskFlowTest {
             assertThrows(IllegalArgumentException::class.java) { graph.validate(prompts) }
         }
     }
+
+    @Test
+    fun outputNodeRetainsItsFieldAndForwardLinkInRunSnapshots() {
+        val prompts = listOf(
+            TaskExecutionPrompt("查询", "查询公交", PromptMode.DIRECT),
+            TaskExecutionPrompt("归档", "归档结果", PromptMode.DIRECT),
+        )
+        val output = TaskNode.Output(
+            "output", "输出查询结果", "stdout", nextNodeId = "archive", toolName = "check", toolOccurrence = 2,
+        )
+        val flow = TaskFlow(listOf(TaskNode.Action("query", "查询", "output"), output, TaskNode.Action("archive", "归档")))
+        flow.validate(prompts)
+        val roundTrip = Json.decodeFromString(TaskFlow.serializer(), Json.encodeToString(TaskFlow.serializer(), flow))
+        assertEquals(flow, roundTrip)
+
+        val definition = TaskDefinition(executionPrompts = prompts, flow = roundTrip).forRun()
+        assertEquals("query", definition.flowNodeId)
+        val next = definition.atFlowNode("output", "query")
+        assertNull(next.procedure)
+        assertEquals("query", next.flowPreviousActionId)
+        assertEquals("归档", next.atFlowNode(checkNotNull(output.nextNodeId), "query").procedure?.name)
+
+        listOf(
+            output.copy(field = "bad..field"),
+            output.copy(nextNodeId = "query"),
+            output.copy(toolOccurrence = 0),
+            output.copy(toolName = ""),
+        ).forEach { invalid ->
+            assertThrows(IllegalArgumentException::class.java) {
+                flow.copy(nodes = listOf(flow.nodes.first(), invalid, flow.nodes.last())).validate(prompts)
+            }
+        }
+    }
 }

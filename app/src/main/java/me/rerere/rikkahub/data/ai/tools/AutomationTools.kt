@@ -93,23 +93,22 @@ suspend fun createAutomationTools(
     )
     val executionScope = when {
         scheduledTargets == null ->
-            "Run a task only on request. To upload or edit execution steps, use list_steps and submit recordings in create/update. Reuse successful calls without repeating side effects."
+            "Run a task only on request. When asked to schedule the workflow just tested, save the relevant verified calls in recordings in the same create/update. Markdown alone does not save executable steps."
         scheduledTargets.isNotEmpty() ->
             "This scheduled run may use run only for tasks the user selected. Find them with list and use only IDs marked can_run=true, when the saved instructions call for it. The triggered run cannot trigger other tasks."
         else -> "This scheduled run may query saved tasks."
     }
     val stepHelp = if (scheduledRun != null) "" else """
-            Upload and manage execution steps from ordinary chat. Reuse earlier successful tool calls here. For new steps, execute the tool first and keep the successful call.
-            Use list_steps without id for recent reusable calls in this chat (latest page first, chronological within each page). Use list_steps with id and revision for steps saved on that task. Pass next_offset as offset for another page.
-            Include recordings in the same create/update call. Example: [{"prompt_name":"Check","execution":"REVIEW","steps":[{"ref":"<ref from list_steps>"},{"tool":"get_time_info","arguments":{}}]}].
-            To delete or reorder saved steps, use their refs and submit the final sequence in order, omitting deleted steps. Send an empty steps list to remove every step. To edit arguments, execute the corrected call and replace the original ref with the successful call. Each uploaded item is a ref or the exact tool and arguments from a successful call.
-            AI follows the Markdown, DIRECT replays fixed arguments without a chat model, REVIEW replays first, then AI continues using the task overview and actual results. Only an all-DIRECT list runs in order without a model. Otherwise the overview controls which prompts are needed. Match the user's choice.
+            If asked to reuse a tested workflow, upload saved steps, or configure DIRECT/REVIEW, find the relevant successful calls before saving. Use list_steps without id for calls in this chat; use it with task id and revision for already saved steps. Pass next_offset as offset to find more. Reuse verified calls without repeating their side effects. For an authorized new trial or changed arguments, wait for the tool to succeed before saving.
+            Send the ordered steps in top-level recordings in the same create/update as any prompt or routing changes. Example: [{"prompt_name":"Check","execution":"DIRECT","steps":[{"ref":"<ref from list_steps>"}]}]. Use the exact tool and arguments from a successful call if a ref is unavailable. Never replace a requested replay with Markdown alone; if no reusable call exists, explain which step is missing before saving it as a replay.
+            DIRECT replays with fixed arguments without AI. REVIEW replays first, then AI continues. Use the requested mode. For edits, send the final step order including unchanged steps and omit deleted ones, or use steps=[] to clear all steps. After saving, check execution_nodes in the response and report the actual saved step count and mode.
         """.trimIndent()
     val flowHelp = if (scheduledRun != null) "" else """
-            To add, edit or delete a branch in ordinary chat, read the task with get first. Submit the full ordered list of nodes in definition.flow.nodes in the same update. Omit flow for other changes.
+            To add, edit or delete a node in ordinary chat, read the task with get first. Submit the full ordered list of nodes in definition.flow.nodes in the same update. Omit flow for other changes.
             Keep the other nodes, their IDs and links, and any unchanged rules. Give new nodes distinct IDs. The first node is the entry. Every action node references one executionPrompts entry by promptName. For an existing task without a flow, use its named prompts to create matching action nodes, adding named prompts in definition.executionPrompts if needed.
-            Insert a branch by linking its predecessor to the new branch, or make it the first node if it is the entry. When removing a branch, update every link to that branch to the intended following node or null. Links can only point forward in the list. A null destination ends the task.
+            Insert a node by linking its predecessor to the new node, or make it the first node if it is the entry. When removing a node, update every link to that node to the intended following node or null. Links can only point forward in the list. A null destination ends the task.
             Branch nodes use an ordered rules list. The first matching rule follows targetNodeId. If none match, follow fallbackNodeId. For TIME set value and endValue to HH:mm. NUMBER compares a numeric value and TEXT compares text. Use field for a dotted JSON path from the previous result. To compare the whole result, omit field for NUMBER or TEXT.
+            An output node writes tool text from the last executed action node into the task chat without a model call. By default it uses the last call. Set toolName for the last call of a named tool and optionally toolOccurrence to select its Nth call (starting at 1). Optional field selects a dotted JSON path. Set nextNodeId to continue.
         """.trimIndent()
     return listOf(Tool(
         name = "scheduled_task",
@@ -124,6 +123,7 @@ suspend fun createAutomationTools(
             Set include_models=true only when selecting an explicit model override. Set include_conversations=true only when selecting another target chat for FOLLOW_UP/REGENERATE. Neither list is loaded by default.
             With target_conversation_id, options returns that chat's selected-branch user message IDs for REGENERATE. For a task targeting this chat, use current_conversation_id without enumerating chats.
             create: use a fresh id from options, definition, enabled (default true). update: use id and revision from list/get, then send all changed fields together. Omitted fields, including nested schedule fields and enabled, keep their saved values. Change the enabled state using update. Check the result before saying the change succeeded.
+            $stepHelp
             Keep definition.prompt (task overview) brief: state the goal and which named execution prompts to read and when.
             Write executionPrompts[].prompt in Markdown, like a skill, with detailed steps, tools, constraints, fallbacks and output rules.
             Changing a procedure body clears its saved steps unless recordings explicitly supplies verified steps. Use a named prompt even for a single detailed procedure, and separate procedures that can be selected independently. Preserve the user's requirements without repeating the details in the overview. Short standalone tasks can still use definition.prompt alone.
@@ -140,7 +140,7 @@ suspend fun createAutomationTools(
             Arrays replace the saved array; null clears nullable fields such as modelId or endDate. Updating timeMinutes alone switches to that single recurring time; updating at alone switches to that single ONCE instant, clearing the corresponding multi-time array.
             Defaults: DAILY at 09:00, interval 1440 minutes, weekdays Mon-Fri. Requires exact-alarm access to enable; use enabled=false to save a disabled task. run does not change future scheduling.
             $executionScope After denial, do not retry without a new human request.
-        """.trimIndent() + "\n" + stepHelp,
+        """.trimIndent(),
         parameters = {
             fun field(type: String) = buildJsonObject { put("type", type) }
             InputSchema.Obj(buildJsonObject {
@@ -199,7 +199,7 @@ suspend fun createAutomationTools(
                         })
                         put("executionPrompts", buildJsonObject {
                             put("type", "array")
-                            put("description", "Store the detailed procedures and rules here, including a single detailed procedure. The runner reads each named prompt as needed. Omit to keep them. Use [] to clear them.")
+                            put("description", "Named Markdown procedures, including a single detailed procedure. For uploaded steps and replay mode, also include top-level recordings in the same request. Omit to keep prompts or use [] to clear them.")
                             put("items", buildJsonObject {
                                 put("type", "object")
                                 put("properties", buildJsonObject {
@@ -340,7 +340,7 @@ suspend fun createAutomationTools(
                     val definition = args.preparedDefinition(old?.definition, getMessages())
                         .copy(assistantId = assistant, allowedTriggerTaskIds = old?.definition?.allowedTriggerTaskIds.orEmpty())
                     repository.save(id, definition, args["enabled"]?.jsonPrimitive?.booleanOrNull, old?.revision)
-                    taskSummary(requireNotNull(repository.task(id)))
+                    taskSummary(requireNotNull(repository.task(id)), includeExecutionNodes = true)
                 }
                 "delete" -> {
                     val current = requireTask()
@@ -386,12 +386,19 @@ private fun automationFlowSchema(): JsonObject {
                     put("properties", buildJsonObject {
                         put("type", buildJsonObject {
                             put("type", "string")
-                            put("enum", buildJsonArray { add("action"); add("branch") })
+                            put("enum", buildJsonArray { add("action"); add("branch"); add("output") })
                         })
                         put("id", string("Unique node ID. Keep the ID when editing an existing node."))
                         put("promptName", string("Action only. Exact name of an executionPrompts entry."))
-                        put("nextNodeId", string("Action only. Next node ID. Null or omitted ends the task.", nullable = true))
-                        put("name", string("Branch only. Display name of the branch."))
+                        put("nextNodeId", string("Action or output. Next node ID. Null or omitted ends the task.", nullable = true))
+                        put("name", string("Branch or output display name. Defaults to 输出文本 for output."))
+                        put("field", string("Output only. Optional dotted JSON path, such as stdout. Omit for all tool text."))
+                        put("toolName", string("Output only. Exact name of a tool from the last executed action. Defaults to the last tool."))
+                        put("toolOccurrence", buildJsonObject {
+                            put("type", buildJsonArray { add("integer"); add("null") })
+                            put("minimum", 1)
+                            put("description", "Output only. With toolName, choose the Nth call of that tool. Omit for its last call.")
+                        })
                         put("fallbackNodeId", string("Branch only. Destination when no rule matches. Null or omitted ends the task.", nullable = true))
                         put("rules", buildJsonObject {
                             put("type", "array")
@@ -505,6 +512,19 @@ internal fun prepareAutomationMutation(
             }
             val definition = resolveAutomationDefinition(args, current?.definition, assistantId)
                 .withRecordingSelection(args, current?.definition, messages)
+            val selectedPrompts = args["recordings"]?.jsonArray.orEmpty().mapNotNull {
+                it.jsonObject.text("prompt_name")?.trim()?.lowercase()
+            }.toSet()
+            for (entry in entries) {
+                val requestedMode = entry.jsonObject.text("execution") ?: continue
+                if (requestedMode == PromptMode.AI.name) continue
+                val name = entry.jsonObject.text("name").orEmpty()
+                if (name.trim().lowercase() in selectedPrompts) continue
+                val actual = definition.executionPrompts.firstOrNull { it.matchesName(name) }
+                require(actual != null && actual.execution.name == requestedMode && actual.steps.isNotEmpty()) {
+                    "「$name」尚未配置 $requestedMode 的可执行步骤，请通过 list_steps 选取成功记录，在顶层 recordings 提交步骤和执行方式"
+                }
+            }
             val enabled = args["enabled"]?.takeUnless { it is JsonNull }?.let { value ->
                 require(value is JsonPrimitive && !value.isString) { "enabled 必须是布尔值" }
                 requireNotNull(value.booleanOrNull) { "enabled 必须是布尔值" }
@@ -595,11 +615,24 @@ private fun applyAutomationPromptEdit(prompt: String, edit: JsonObject): String 
     return replaceText(prompt, oldText, newText, replaceAll).updated
 }
 
-internal fun taskSummary(task: AutomationTask, allowedTargets: Set<String>? = null) = buildJsonObject {
+internal fun taskSummary(
+    task: AutomationTask,
+    allowedTargets: Set<String>? = null,
+    includeExecutionNodes: Boolean = false,
+) = buildJsonObject {
     put("id", task.id); put("revision", task.revision); put("name", task.definition.name)
     put("schedule", task.definition.schedule.describe()); put("enabled", task.enabled); put("next_run_at", task.nextRunAt)
     put("mode", task.definition.mode.name)
     put("conversation_id", task.definition.conversationId)
     put("model_id", task.definition.modelId)
     allowedTargets?.let { put("can_run", task.id in it) }
+    if (includeExecutionNodes) put("execution_nodes", buildJsonArray {
+        task.definition.executionPrompts.forEach { entry ->
+            add(buildJsonObject {
+                put("name", entry.name)
+                put("execution", entry.execution.name)
+                put("saved_steps", entry.steps.size)
+            })
+        }
+    })
 }

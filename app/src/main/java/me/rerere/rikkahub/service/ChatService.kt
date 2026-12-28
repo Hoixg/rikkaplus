@@ -66,6 +66,7 @@ import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.data.automation.selectDestination
+import me.rerere.rikkahub.data.automation.sourceLabel
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
@@ -978,6 +979,24 @@ class ChatService(
                         session.flush()
                     }
                     destination
+                }
+                is TaskNode.Output -> {
+                    val id = current.flowMessageId(node.id, "output")
+                    session.update { conversation ->
+                        val messages = conversation.currentMessages
+                        if (messages.any { it.id == id }) return@update conversation
+                        val text = previousActionId?.let {
+                            flowToolOutput(messages, current.flowMessageId(it), node.field, node.toolName, node.toolOccurrence)
+                        } ?: if (node.field.isBlank()) {
+                            "「${node.name}」未取得 ${node.sourceLabel} 的文本输出。"
+                        } else {
+                            "「${node.name}」未取得 ${node.sourceLabel} 的字段 ${node.field.trim()}。"
+                        }
+                        val output = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text(text)), id = id)
+                        conversation.copy(messageNodes = conversation.messageNodes + output.toMessageNode())
+                    }
+                    session.flush()
+                    node.nextNodeId
                 }
                 is TaskNode.Action -> {
                     val marker = current.flowMessageId(node.id)

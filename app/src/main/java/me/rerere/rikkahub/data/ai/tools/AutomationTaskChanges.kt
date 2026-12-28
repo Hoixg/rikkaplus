@@ -6,6 +6,7 @@ import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.data.automation.conditionLabel
 import me.rerere.rikkahub.data.automation.label
+import me.rerere.rikkahub.data.automation.sourceLabel
 import me.rerere.rikkahub.data.automation.title
 import me.rerere.rikkahub.utils.generateUnifiedDiff
 
@@ -79,6 +80,11 @@ private fun TaskDefinition.fields(enabled: Boolean, modelLabel: (String) -> Stri
             val title = titles.getValue(node.id)
             when (node) {
                 is TaskNode.Action -> put("下一步 · $title", destination(node.nextNodeId))
+                is TaskNode.Output -> put("输出文本 · $title", buildString {
+                    appendLine("来源 · ${node.sourceLabel}")
+                    appendLine(node.field.trim().ifBlank { "完整工具结果" })
+                    append("下一步 → ${destination(node.nextNodeId)}")
+                })
                 is TaskNode.Branch -> put("分流节点 · $title", buildString {
                     node.rules.forEach { rule ->
                         appendLine("${rule.kind.label} · ${rule.conditionLabel} → ${destination(rule.targetNodeId)}")

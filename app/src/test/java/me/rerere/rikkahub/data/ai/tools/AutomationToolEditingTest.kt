@@ -262,6 +262,27 @@ class AutomationToolEditingTest {
         assertEquals(prepared, prepareAutomationMutation(prepared, before, assistantId))
     }
 
+    @Test fun `chat can add an output node and preview its field and destination`() {
+        val saved = definition.copy(executionPrompts = listOf(TaskExecutionPrompt("检查", "查看库存")))
+        val before = task.copy(definition = saved)
+        val prepared = prepare("update", """
+            {"definition":{"flow":{"nodes":[
+                {"type":"action","id":"check","promptName":"检查","nextNodeId":"result"},
+                {"type":"output","id":"result","name":"结果","field":"stdout","toolName":"check_stock","toolOccurrence":2}
+            ]}}}
+        """.trimIndent(), before)
+        val updated = prepared.preparedDefinition(saved, emptyList())
+        updated.validate()
+        assertEquals(
+            TaskNode.Output("result", "结果", "stdout", toolName = "check_stock", toolOccurrence = 2),
+            updated.flow?.nodes?.last(),
+        )
+        val preview = changes(prepared).single { it.field == "输出文本 · 结果" }.preview
+        assertTrue(preview.contains("+来源 · check_stock（第 2 次）"))
+        assertTrue(preview.contains("+stdout"))
+        assertTrue(preview.contains("+下一步 → 结束任务"))
+    }
+
     @Test fun `chat can revise both branch destinations and remove the branch later`() {
         val prompts = listOf(
             TaskExecutionPrompt("检查", "查看库存"),
