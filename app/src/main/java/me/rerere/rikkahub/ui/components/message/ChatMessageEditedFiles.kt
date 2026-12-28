@@ -36,20 +36,42 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.File02
 import me.rerere.hugeicons.stroke.FileImport
 import me.rerere.hugeicons.stroke.Share08
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.tools.WORKSPACE_RESULT_ID
+import me.rerere.rikkahub.data.ai.tools.WorkspaceFileWriteToolNames
+import me.rerere.rikkahub.data.ai.tools.workspaceIdForLabel
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.workspaceIds
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import org.koin.compose.koinInject
 import java.io.File
 
 private const val DEFAULT_VISIBLE_COUNT = 3
-private val WORKSPACE_FILE_TOOL_NAMES = setOf("workspace_write_file", "workspace_edit_file")
+
+internal data class EditedWorkspaceFile(val workspaceId: String, val path: String)
+
+internal fun UIMessagePart.Tool.editedWorkspaceFile(assistant: Assistant?): EditedWorkspaceFile? {
+    if (toolName !in WorkspaceFileWriteToolNames || !isExecuted) return null
+    val arguments = inputAsJson() as? JsonObject ?: return null
+    val path = arguments.string("path") ?: return null
+    val recordedId = output.firstNotNullOfOrNull { it.metadata?.string(WORKSPACE_RESULT_ID) }
+    val label = arguments.string("workspace")
+    val workspaceId = recordedId ?: if (label != null) {
+        workspaceIdForLabel(label, assistant?.workspaceIds.orEmpty().map { it.toString() })
+    } else {
+        assistant?.workspaceId?.toString()
+    }
+    return workspaceId?.let { EditedWorkspaceFile(it, path) }
+}
+
+private fun JsonObject.string(key: String): String? =
+    (get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -57,13 +79,9 @@ internal fun EditedFilesList(
     parts: List<UIMessagePart>,
     assistant: Assistant?,
 ) {
-    val workspaceId = assistant?.workspaceId?.toString() ?: return
-    val editedFiles = remember(parts) {
+    val editedFiles = remember(parts, assistant) {
         parts.filterIsInstance<UIMessagePart.Tool>()
-            .filter { it.toolName in WORKSPACE_FILE_TOOL_NAMES && it.isExecuted }
-            .mapNotNull { tool ->
-(tool.inputAsJson() as? JsonObject)?.get("path")?.jsonPrimitive?.contentOrNull
-            }
+            .mapNotNull { it.editedWorkspaceFile(assistant) }
             .distinct()
     }
     if (editedFiles.isEmpty()) return
@@ -72,7 +90,7 @@ internal fun EditedFilesList(
     val scope = rememberCoroutineScope()
     val workspaceRepository: WorkspaceRepository = koinInject()
 
-    var selectedPath by remember { mutableStateOf<String?>(null) }
+    var selectedFile by remember { mutableStateOf<EditedWorkspaceFile?>(null) }
     var expanded by remember { mutableStateOf(false) }
     val visibleFiles = if (expanded) editedFiles else editedFiles.take(DEFAULT_VISIBLE_COUNT)
     val hasMore = editedFiles.size > DEFAULT_VISIBLE_COUNT
@@ -80,14 +98,14 @@ internal fun EditedFilesList(
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*"),
     ) { uri ->
-        val path = selectedPath.also { selectedPath = null } ?: return@rememberLauncherForActivityResult
+        val file = selectedFile.also { selectedFile = null } ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
                 val outputStream = withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri) }
                     ?: return@runCatching
                 outputStream.use { output ->
-                    workspaceRepository.exportAbsoluteFile(workspaceId, path, output)
+                    workspaceRepository.exportAbsoluteFile(file.workspaceId, file.path, output)
                 }
             }
         }
@@ -97,11 +115,11 @@ internal fun EditedFilesList(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        visibleFiles.forEach { path ->
-            val fileName = remember(path) { path.substringAfterLast('/') }
+        visibleFiles.forEach { file ->
+            val fileName = file.path.substringAfterLast('/')
             ChatMessageFileChip(
                 text = fileName,
-                onClick = { selectedPath = path },
+                onClick = { selectedFile = file },
                 icon = {
                     Icon(
                         imageVector = HugeIcons.File02,
@@ -120,11 +138,11 @@ internal fun EditedFilesList(
         }
     }
 
-    if (selectedPath != null) {
-        val path = selectedPath!!
-        val fileName = remember(path) { path.substringAfterLast('/') }
+    val selection = selectedFile
+    if (selection != null) {
+        val fileName = selection.path.substringAfterLast('/')
         ModalBottomSheet(
-            onDismissRequest = { selectedPath = null },
+            onDismissRequest = { selectedFile = null },
             sheetState = rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -143,10 +161,7 @@ internal fun EditedFilesList(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Card(
-                    onClick = {
-                        val p = selectedPath ?: return@Card
-                        exportLauncher.launch(p.substringAfterLast('/'))
-                    },
+                    onClick = { exportLauncher.launch(fileName) },
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Row(
@@ -169,14 +184,13 @@ internal fun EditedFilesList(
                 }
                 Card(
                     onClick = {
-                        val p = selectedPath ?: return@Card
-                        selectedPath = null
+                        selectedFile = null
                         scope.launch {
                             runCatching {
                                 val dir = File(context.cacheDir, "workspace_share").apply { mkdirs() }
-                                val file = File(dir, p.substringAfterLast('/'))
+                                val file = File(dir, fileName)
                                 file.outputStream().use { output ->
-                                    workspaceRepository.exportAbsoluteFile(workspaceId, p, output)
+                                    workspaceRepository.exportAbsoluteFile(selection.workspaceId, selection.path, output)
                                 }
                                 val uri = FileProvider.getUriForFile(
                                     context,

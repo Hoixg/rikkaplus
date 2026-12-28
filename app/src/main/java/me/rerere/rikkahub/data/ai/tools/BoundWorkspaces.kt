@@ -30,6 +30,11 @@ private val LABEL_ID_SUFFIX = Regex("#[0-9a-f]{$LABEL_ID_LENGTH}$")
 
 fun workspaceNameOfLabel(label: String): String = label.replace(LABEL_ID_SUFFIX, "")
 
+internal fun workspaceIdForLabel(label: String, boundIds: List<String>): String? {
+    val suffix = LABEL_ID_SUFFIX.find(label)?.value?.drop(1) ?: return null
+    return boundIds.singleOrNull { it.startsWith(suffix) }
+}
+
 /** 主工作区在前。工具和系统提示都从这里取，保证两边一致 */
 suspend fun WorkspaceRepository.readyWorkspacesOf(assistant: Assistant, workspaceCwd: String?): List<BoundWorkspace> =
     assistant.workspaceIds.mapNotNull { id ->

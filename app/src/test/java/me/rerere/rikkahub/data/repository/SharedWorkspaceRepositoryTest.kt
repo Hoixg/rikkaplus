@@ -18,7 +18,10 @@ import me.rerere.workspace.RootfsInstaller
 import me.rerere.workspace.WorkspaceManager
 import me.rerere.workspace.WorkspaceShellStatus
 import me.rerere.workspace.WorkspaceType
+import me.rerere.workspace.sandbox.SandboxIdStore
+import me.rerere.workspace.sandbox.SandboxSessions
 import me.rerere.workspace.ssh.SshConnectionPool
+import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -41,20 +44,31 @@ class SharedWorkspaceRepositoryTest {
                 transform(values.value).also { values.value = it }
         }, scope)
         val dao = MemoryWorkspaceDao()
-        val repository = WorkspaceRepository(dao, manager, RootfsInstaller(manager), settings, SshConnectionPool())
+        val repository = WorkspaceRepository(dao, manager, RootfsInstaller(manager), settings, SshConnectionPool(), sandboxSessions(dao))
         return Fixture(manager, dao, repository)
     }
 
     private data class Fixture(val manager: WorkspaceManager, val dao: MemoryWorkspaceDao, val repository: WorkspaceRepository)
 
+    private fun sandboxSessions(dao: WorkspaceDAO) = SandboxSessions(
+        http = OkHttpClient(),
+        store = object : SandboxIdStore {
+            override fun load(workspaceId: String) = dao.getSandboxId(workspaceId)
+            override fun save(workspaceId: String, sandboxId: String?) = dao.setSandboxId(workspaceId, sandboxId) > 0
+            override fun revision(workspaceId: String) = dao.getSandboxConfig(workspaceId)
+        },
+    )
+
     @Test
-    fun `old environment cleanup retains the shared system current private environments and SSH records`() = runTest {
+    fun `old environment cleanup retains the shared system current private environments and remote records`() = runTest {
         val f = fixture(backgroundScope, installed = true)
         val shared = f.repository.create("shared")
         val isolated = f.repository.create("private", independentEnvironment = true)
         val ssh = remote()
-        f.dao.upsert(ssh)
-        listOf(shared, isolated, ssh).forEach { workspace ->
+        val sandbox = ssh.copy(id = "sandbox", root = "sandbox", name = "sandbox", type = WorkspaceType.SANDBOX.name)
+        f.dao.insert(ssh)
+        f.dao.insert(sandbox)
+        listOf(shared, isolated, ssh, sandbox).forEach { workspace ->
             File(f.manager.workspaceDir(workspace.root), "linux/installed-tool").apply {
                 parentFile.mkdirs()
                 writeText(workspace.name)
@@ -68,9 +82,11 @@ class SharedWorkspaceRepositoryTest {
         assertFalse(File(f.manager.workspaceDir(shared.root), "linux").exists())
         assertTrue(File(f.manager.workspaceDir(isolated.root), "linux/installed-tool").exists())
         assertTrue(File(f.manager.workspaceDir(ssh.root), "linux/installed-tool").exists())
+        assertTrue(File(f.manager.workspaceDir(sandbox.root), "linux/installed-tool").exists())
         assertEquals("installed", File(f.manager.sharedLinuxDir, "bin/sh").readText())
         assertEquals("keep", f.manager.readText(shared.root, "project.txt"))
         assertEquals(ssh, f.dao.getById(ssh.id))
+        assertEquals(sandbox, f.dao.getById(sandbox.id))
     }
 
     @Test
@@ -197,7 +213,7 @@ class SharedWorkspaceRepositoryTest {
         val reloaded = WorkspaceRepository(f.dao, reloadedManager, RootfsInstaller(reloadedManager), SettingsStore(object : DataStore<Preferences> {
             override val data = MutableStateFlow(emptyPreferences())
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = transform(data.value)
-        }, backgroundScope), SshConnectionPool())
+        }, backgroundScope), SshConnectionPool(), sandboxSessions(f.dao))
         assertTrue(reloaded.getById(isolated.id)!!.independentEnvironment)
         assertEquals(WorkspaceShellStatus.READY.name, reloaded.getById(isolated.id)!!.shellStatus)
     }
@@ -225,19 +241,48 @@ class SharedWorkspaceRepositoryTest {
     private class MemoryWorkspaceDao : WorkspaceDAO {
         private val values = MutableStateFlow<List<WorkspaceEntity>>(emptyList())
         override fun listFlow(): Flow<List<WorkspaceEntity>> = values
-        override suspend fun getById(id: String) = values.value.firstOrNull { it.id == id }
+        override suspend fun getById(id: String) = find(id)
         override suspend fun getAll() = values.value
-        override suspend fun upsert(workspace: WorkspaceEntity) {
+
+        override suspend fun insert(workspace: WorkspaceEntity) {
+            check(find(workspace.id) == null)
+            upsert(workspace)
+        }
+
+        fun upsert(workspace: WorkspaceEntity) {
             values.value = values.value.filterNot { it.id == workspace.id } + workspace
         }
+
+        override suspend fun updateName(id: String, name: String, updatedAt: Long) =
+            update(id) { it.copy(name = name, updatedAt = updatedAt) }
+        override suspend fun updateSsh(id: String, name: String, config: String, updatedAt: Long) =
+            update(id) { it.copy(name = name, sshConfig = config, updatedAt = updatedAt) }
+        override suspend fun updateStorageMounts(id: String, mounts: String, updatedAt: Long) =
+            update(id) { it.copy(storageMounts = mounts, updatedAt = updatedAt) }
+        override suspend fun updateToolApprovals(id: String, approvals: String, updatedAt: Long) =
+            update(id) { it.copy(toolApprovals = approvals, updatedAt = updatedAt) }
         override suspend fun updateShellStatus(id: String, shellStatus: String, updatedAt: Long): Int =
-            getById(id)?.let { upsert(it.copy(shellStatus = shellStatus, updatedAt = updatedAt)); 1 } ?: 0
+            update(id) { it.copy(shellStatus = shellStatus, updatedAt = updatedAt) }
         override suspend fun setShellCompatibilityMode(id: String, enabled: Boolean, updatedAt: Long): Int =
-            getById(id)?.let { upsert(it.copy(shellCompatibilityMode = enabled, updatedAt = updatedAt)); 1 } ?: 0
-        override suspend fun deleteById(id: String): Int {
-            val exists = getById(id) != null
+            update(id) { it.copy(shellCompatibilityMode = enabled, updatedAt = updatedAt) }
+        override fun getSandboxId(id: String) = find(id)?.sandboxId
+        override fun setSandboxId(id: String, sandboxId: String?) = update(id) { it.copy(sandboxId = sandboxId) }
+        override fun getSandboxConfig(id: String) = find(id)?.sandboxConfig
+        override fun updateSandbox(id: String, name: String, config: String, updatedAt: Long) =
+            update(id) { it.copy(name = name, sandboxConfig = config, updatedAt = updatedAt) }
+        override suspend fun deleteById(id: String) = deleteByIdBlocking(id)
+        override fun deleteByIdBlocking(id: String): Int {
+            if (find(id) == null) return 0
             values.value = values.value.filterNot { it.id == id }
-            return if (exists) 1 else 0
+            return 1
+        }
+
+        private fun find(id: String) = values.value.firstOrNull { it.id == id }
+
+        private fun update(id: String, transform: (WorkspaceEntity) -> WorkspaceEntity): Int {
+            val workspace = find(id) ?: return 0
+            upsert(transform(workspace))
+            return 1
         }
     }
 }

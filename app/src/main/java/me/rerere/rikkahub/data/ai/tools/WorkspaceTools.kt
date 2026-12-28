@@ -1,7 +1,9 @@
 package me.rerere.rikkahub.data.ai.tools
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -39,6 +41,8 @@ val WorkspaceToolDefaultApprovals: Map<String, Boolean> = mapOf(
 
 /** 直接写文件的工具, 只在支持 [WorkspaceCapabilities.fileWriteTools] 的工作区提供 */
 val WorkspaceFileWriteToolNames: Set<String> = setOf("workspace_write_file", "workspace_edit_file")
+
+internal const val WORKSPACE_RESULT_ID = "workspace_id"
 
 fun resolveWorkspaceToolApproval(name: String, overrides: Map<String, Boolean>): Boolean =
     overrides[name] ?: WorkspaceToolDefaultApprovals[name] ?: false
@@ -216,7 +220,12 @@ private fun createWriteFileTool(
         val text = params.string("text") ?: error("text is required")
         val overwrite = params["overwrite"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: true
         val entry = workspaceRepository.writeAbsoluteText(workspaceId, path, text, overwrite)
-        listOf(UIMessagePart.Text(entry.toJson().toString()))
+        listOf(
+            UIMessagePart.Text(
+                text = entry.toJson().toString(),
+                metadata = buildJsonObject { put(WORKSPACE_RESULT_ID, workspaceId) },
+            )
+        )
     },
 )
 
@@ -279,8 +288,10 @@ private fun createEditFileTool(
                     put("sizeBytes", entry.sizeBytes)
                     put("updatedAt", entry.updatedAt)
                 }.toString(),
-                // diff 存入 metadata 供 UI 渲染 diff view, 不会随工具结果发送给 API
-                metadata = diff?.let { d -> DiffMetadata(diff = d).toMetadata() },
+                // 工作区 ID 和 diff 用于本地文件操作和预览。
+                metadata = JsonObject(
+                    DiffMetadata(diff = diff).toMetadata() + (WORKSPACE_RESULT_ID to JsonPrimitive(workspaceId))
+                ),
             )
         )
     },

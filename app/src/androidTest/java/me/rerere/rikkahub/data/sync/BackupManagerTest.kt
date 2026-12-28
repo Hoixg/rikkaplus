@@ -186,7 +186,7 @@ class BackupManagerTest {
             createdAt = 1,
             updatedAt = 2
         )
-        liveDatabase.workspaceDao().upsert(workspace)
+        liveDatabase.workspaceDao().insert(workspace)
         val files = File(context.filesDir, "workspaces/project/files")
         File(files, "empty").mkdirs()
         File(files, "document.txt").writeText("workspace data")
@@ -217,7 +217,7 @@ class BackupManagerTest {
     }
 
     @Test fun workspaceOptionCanBeExcludedOnExportAndImport() = runBlocking {
-        liveDatabase.workspaceDao().upsert(WorkspaceEntity("workspace", "项目", "project", createdAt = 1, updatedAt = 2))
+        liveDatabase.workspaceDao().insert(WorkspaceEntity("workspace", "项目", "project", createdAt = 1, updatedAt = 2))
         val directory = File(context.filesDir, "workspaces/project/files").apply { mkdirs() }
         File(directory, "keep.txt").writeText("keep")
         val excluded = manager.createBackup(includeDatabase = false, includeFiles = true, includeWorkspaceFiles = false)

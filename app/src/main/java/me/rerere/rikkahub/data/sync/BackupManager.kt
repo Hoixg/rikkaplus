@@ -305,7 +305,7 @@ class BackupManager(
                         require(existing.none { it.root == record.root && it.id != record.id }) {
                             "Workspace directory belongs to another workspace"
                         }
-                        if (sameId == null) dao.upsert(record.toEntity())
+                        if (sameId == null) dao.insert(record.toEntity())
                     }
                 }
                 DatabaseBackup.checkpoint(staged.openHelper.writableDatabase)
