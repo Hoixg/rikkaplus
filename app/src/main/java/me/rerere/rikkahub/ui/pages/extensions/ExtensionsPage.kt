@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Book03
@@ -108,7 +110,9 @@ fun ExtensionsPage() {
                     )
                     item(
                         onClick = { navController.navigate(Screen.SettingShizuku) },
-                        leadingContent = { CardGroupIcon(HugeIcons.ComputerTerminal01, containerColor = containerColor, contentColor = contentColor) },
+                        leadingContent = {
+                            CardGroupIcon(ImageVector.vectorResource(R.drawable.ic_shizuku_outline), containerColor = containerColor, contentColor = contentColor)
+                        },
                         headlineContent = { Text(stringResource(R.string.setting_page_shizuku)) },
                         supportingContent = { Text(stringResource(R.string.setting_page_shizuku_desc)) },
                     )

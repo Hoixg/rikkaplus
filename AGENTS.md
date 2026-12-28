@@ -21,7 +21,7 @@ Material 3 look (cards with dividers, plain forms).
 - Phone Use tool cards display upstream action-specific titles and icons; retain MCP and Termux renderer registrations when merging the shared tool registry.
 - The chat input shows a terminal shortcut immediately before the plus button when enabled in General preferences and its bound workspace supports a terminal. The terminal and workspace shortcuts have independent switches. Reuse the workspace shortcut style and existing workspace terminal route.
 - Quick messages follow upstream behavior: a tap appends with a separating newline when needed; a long press replaces the input text. Preserve queued-message draft restoration and attachment protection when merging `ChatInputState`.
-- The workspace list's top-right Shared Environment entry shows usage and Rootfs, with installed tools behind a compact count row. Open the searchable tool list within the same sheet; keep legacy environment cleanup at the bottom of the overview and reuse its existing confirmation flow.
+- The workspace list's top-right Shared Environment entry shows usage and Rootfs, with installed tools behind a compact count row. Open the searchable tool list within the same sheet. The legacy environment cleanup feature has been removed.
 - Local workspace storage mounts apply per workspace to file tools, shell commands and new terminals, including shared and independent environments. Preserve the existing shared Rootfs and per-workspace temporary directories; SSH continues using its remote environment. Keep existing database schemas unchanged and append migrations after this branch's current version.
 
 ## Build, Test, and Development Commands

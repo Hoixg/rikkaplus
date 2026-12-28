@@ -18,9 +18,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,16 +30,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Clean
 import me.rerere.hugeicons.stroke.Refresh01
-import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.utils.fileSizeToString
 
@@ -46,7 +43,6 @@ import me.rerere.rikkahub.utils.fileSizeToString
 internal fun SharedEnvironmentSheet(
     state: SharedEnvironmentState,
     onRefresh: () -> Unit,
-    onCleanup: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var showTools by rememberSaveable { mutableStateOf(false) }
@@ -61,7 +57,13 @@ internal fun SharedEnvironmentSheet(
         }.orEmpty()
     }
     val matches = remember(tools, query) { tools.filter { it.first.contains(query.trim(), true) || it.second.contains(query.trim(), true) } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+    ) {
         Column(Modifier.fillMaxHeight(0.9f).navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (showTools) {
@@ -139,16 +141,6 @@ internal fun SharedEnvironmentSheet(
                                 trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
                             )
                         }
-                    }
-                }
-                if (!showTools) item {
-                    CardGroup(Modifier.padding(top = 24.dp)) {
-                        item(
-                            onClick = onCleanup,
-                            leadingContent = { CardGroupIcon(HugeIcons.Clean) },
-                            headlineContent = { Text(stringResource(R.string.workspace_cleanup_title)) },
-                            supportingContent = { Text("清理已停用的旧 Linux 环境") },
-                        )
                     }
                 }
             }

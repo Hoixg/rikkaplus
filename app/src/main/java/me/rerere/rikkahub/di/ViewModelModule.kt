@@ -10,7 +10,6 @@ import me.rerere.rikkahub.ui.pages.extensions.PromptVM
 import me.rerere.rikkahub.ui.pages.extensions.QuickMessagesVM
 import me.rerere.rikkahub.ui.pages.extensions.skills.SkillDetailVM
 import me.rerere.rikkahub.ui.pages.extensions.skills.SkillsVM
-import me.rerere.rikkahub.ui.pages.extensions.workspace.EnvironmentCleanupVM
 import me.rerere.rikkahub.ui.pages.extensions.workspace.WorkspaceDetailVM
 import me.rerere.rikkahub.ui.pages.extensions.workspace.WorkspaceSandboxEditorVM
 import me.rerere.rikkahub.ui.pages.extensions.workspace.WorkspaceSshEditorVM
@@ -53,7 +52,6 @@ val viewModelModule = module {
     viewModelOf(::HomeVM)
     viewModelOf(::ProfileVM)
     viewModelOf(::SettingVM)
-    viewModelOf(::EnvironmentCleanupVM)
     viewModelOf(::DebugVM)
     viewModelOf(::HistoryVM)
     viewModelOf(::AssistantVM)

@@ -11,15 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,7 +69,7 @@ fun AutomationPage() {
     var history by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val createTask: () -> Unit = { nav.navigate(Screen.AutomationEditor()) }
     fun action(id: String, block: suspend () -> Unit) {
         if (id in busy) return
         busy += id
@@ -82,15 +81,21 @@ fun AutomationPage() {
         }
     }
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(stringResource(R.string.automation_title)) }, navigationIcon = { BackButton() },
-            actions = {
-                IconButton(onClick = { showSettings = true }) {
-                    Icon(HugeIcons.Settings03, stringResource(R.string.automation_settings_title))
-                }
-            }, scrollBehavior = scrollBehavior, colors = CustomColors.topBarColors) },
-        floatingActionButton = { ExtendedFloatingActionButton(onClick = { nav.navigate(Screen.AutomationEditor()) },
-            icon = { Icon(HugeIcons.Add01, null) }, text = { Text("新建任务") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.automation_title)) },
+                navigationIcon = { BackButton() },
+                actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(HugeIcons.Settings03, stringResource(R.string.automation_settings_title))
+                    }
+                    if (tasks.isNotEmpty()) {
+                        FilledTonalIconButton(onClick = createTask) { Icon(HugeIcons.Add01, "新建任务") }
+                    }
+                },
+                colors = CustomColors.topBarColors,
+            )
+        },
         containerColor = CustomColors.topBarColors.containerColor,
     ) { padding ->
         if (tasks.isEmpty()) {
@@ -98,12 +103,13 @@ fun AutomationPage() {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CardGroupIcon(HugeIcons.CalendarClock)
                     Text("还没有定时任务", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Button(onClick = createTask) { Text("新建任务") }
                 }
             }
         } else LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = padding + PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = padding + PaddingValues(16.dp, 12.dp, 16.dp, 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(tasks, key = { it.id }) { task ->
                 val run = runsByTask[task.id]

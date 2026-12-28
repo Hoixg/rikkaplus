@@ -62,11 +62,9 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun WorkspacePage(
     vm: WorkspaceVM = koinViewModel(),
-    environmentCleanupVM: EnvironmentCleanupVM = koinViewModel(),
 ) {
     val navController = LocalNavController.current
     val workspaces by vm.workspaces.collectAsStateWithLifecycle()
-    val environmentCleanup by environmentCleanupVM.state.collectAsStateWithLifecycle()
     val sharedEnvironment by vm.sharedEnvironment.collectAsStateWithLifecycle()
     val deleteFailure by vm.deleteFailure.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -127,21 +125,11 @@ fun WorkspacePage(
         }
     }
 
-    if (showSharedEnvironment && !environmentCleanup.visible) {
+    if (showSharedEnvironment) {
         SharedEnvironmentSheet(
             state = sharedEnvironment,
             onRefresh = vm::refreshSharedEnvironment,
-            onCleanup = environmentCleanupVM::open,
             onDismiss = { showSharedEnvironment = false },
-        )
-    }
-
-    if (environmentCleanup.visible) {
-        EnvironmentCleanupSheet(
-            state = environmentCleanup,
-            onScan = environmentCleanupVM::open,
-            onClean = environmentCleanupVM::clean,
-            onDismiss = { environmentCleanupVM.close(); vm.refreshSharedEnvironment() },
         )
     }
 

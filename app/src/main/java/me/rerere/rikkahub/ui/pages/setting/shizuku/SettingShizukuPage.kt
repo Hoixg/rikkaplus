@@ -8,35 +8,38 @@ package me.rerere.rikkahub.ui.pages.setting.shizuku
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.ui.toast.ToastType
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
 import me.rerere.rikkahub.phoneuse.PhoneUseRecovery
@@ -47,6 +50,7 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.pages.setting.SettingVM
+import me.rerere.rikkahub.ui.pages.setting.components.IntegrationOverview
 import me.rerere.rikkahub.ui.theme.CustomColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -58,18 +62,12 @@ import rikka.shizuku.Shizuku
 private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 private const val SHIZUKU_RELEASES_URL = "https://github.com/RikkaApps/Shizuku/releases/latest"
 
-/**
- * Extensions -> Shizuku. Mirrors the Termux settings page's structure: a status section with
- * tap actions (app installed, service running, permission granted), approval settings and help.
- * The permission is only ever requested from the explicit tap here, never at app start or
- * on first chat.
- */
 @Composable
 fun SettingShizukuPage(vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val toaster = LocalToaster.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var showHelp by rememberSaveable { mutableStateOf(false) }
 
     val phoneUseManager = koinInject<PhoneUseManager>()
     var autoRecover by remember { mutableStateOf(PhoneUseRecovery.isEnabled(ctx)) }
@@ -103,102 +101,70 @@ fun SettingShizukuPage(vm: SettingVM = koinViewModel()) {
         }
     }
 
-    // Re-check on resume so returning from the Shizuku app (installed / service started)
-    // updates the rows immediately.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refresh()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
+
+    fun openShizuku() {
+        val launchIntent = ctx.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+        runCatching {
+            ctx.startActivity(
+                (launchIntent ?: Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_RELEASES_URL)))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val statusTitle = when (status) {
+        ShizukuStatus.NOT_INSTALLED -> R.string.setting_shizuku_status_app_missing
+        ShizukuStatus.NOT_RUNNING -> R.string.setting_shizuku_status_stopped
+        ShizukuStatus.PERMISSION_DENIED -> R.string.setting_shizuku_status_permission_missing
+        ShizukuStatus.READY -> R.string.setting_shizuku_status_service_running
+    }
+    val statusDescription = when (status) {
+        ShizukuStatus.NOT_INSTALLED -> R.string.setting_shizuku_status_install_hint
+        ShizukuStatus.NOT_RUNNING -> R.string.setting_shizuku_status_service_not_running
+        ShizukuStatus.PERMISSION_DENIED -> R.string.setting_shizuku_status_authorize_hint
+        ShizukuStatus.READY -> R.string.setting_shizuku_status_permission_granted
     }
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            TopAppBar(
                 title = { Text(stringResource(R.string.setting_shizuku_title)) },
                 navigationIcon = { BackButton() },
-                scrollBehavior = scrollBehavior,
                 colors = CustomColors.topBarColors,
             )
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = CustomColors.topBarColors.containerColor,
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(innerPadding)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            CardGroup(
-                title = { Text(stringResource(R.string.setting_shizuku_section_status)) },
+            IntegrationOverview(
+                icon = ImageVector.vectorResource(R.drawable.ic_shizuku_outline),
+                status = stringResource(statusTitle),
+                description = stringResource(statusDescription),
             ) {
-                val appInstalled = status != ShizukuStatus.NOT_INSTALLED
-                val serviceRunning = status == ShizukuStatus.PERMISSION_DENIED || status == ShizukuStatus.READY
-                val permissionGranted = status == ShizukuStatus.READY
-
-                item(
-                    onClick = {
-                        runCatching {
-                            val launchIntent = ctx.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-                            ctx.startActivity(
-                                launchIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    ?: Intent(Intent.ACTION_VIEW).apply {
-                                        data = Uri.parse(SHIZUKU_RELEASES_URL)
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                            )
+                when (status) {
+                    ShizukuStatus.PERMISSION_DENIED -> {
+                        Button(onClick = ShizukuManager::requestPermission) {
+                            Text(stringResource(R.string.setting_shizuku_grant_permission))
                         }
-                    },
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_status_app)) },
-                    supportingContent = {
-                        Text(
-                            if (appInstalled) stringResource(R.string.setting_shizuku_status_app_installed)
-                            else stringResource(R.string.setting_shizuku_status_app_missing)
-                        )
-                    },
-                    leadingContent = {
-                        StatusDot(color = if (appInstalled) StatusColor.Green else StatusColor.Red)
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_status_service)) },
-                    supportingContent = {
-                        Text(
-                            if (serviceRunning) stringResource(R.string.setting_shizuku_status_service_running)
-                            else stringResource(R.string.setting_shizuku_status_service_not_running)
-                        )
-                    },
-                    leadingContent = {
-                        StatusDot(color = if (serviceRunning) StatusColor.Green else StatusColor.Red)
-                    },
-                )
-                item(
-                    onClick = {
-                        if (!serviceRunning) {
-                            toaster.show(
-                                ctx.getString(R.string.setting_shizuku_toast_service_not_running),
-                                type = ToastType.Error,
-                            )
-                        } else {
-                            ShizukuManager.requestPermission()
+                        TextButton(onClick = ::openShizuku) { Text(stringResource(R.string.setting_shizuku_open_app)) }
+                    }
+                    ShizukuStatus.READY -> {
+                        TextButton(onClick = ::openShizuku) { Text(stringResource(R.string.setting_shizuku_open_app)) }
+                    }
+                    ShizukuStatus.NOT_RUNNING, ShizukuStatus.NOT_INSTALLED -> {
+                        Button(onClick = ::openShizuku) {
+                            Text(stringResource(
+                                if (status == ShizukuStatus.NOT_INSTALLED) R.string.setting_shizuku_get_app
+                                else R.string.setting_shizuku_open_app
+                            ))
                         }
-                    },
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_status_permission)) },
-                    supportingContent = {
-                        Text(
-                            if (permissionGranted) stringResource(R.string.setting_shizuku_status_permission_granted)
-                            else stringResource(R.string.setting_shizuku_status_permission_missing)
-                        )
-                    },
-                    leadingContent = {
-                        StatusDot(color = if (permissionGranted) StatusColor.Green else StatusColor.Red)
-                    },
-                )
+                    }
+                }
             }
 
             CardGroup(
@@ -231,31 +197,23 @@ fun SettingShizukuPage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
-            CardGroup(
-                title = { Text(stringResource(R.string.setting_shizuku_section_help)) },
-            ) {
+            CardGroup {
                 item(
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_help_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_shizuku_help_body)) },
+                    onClick = { showHelp = true },
+                    headlineContent = { Text(stringResource(R.string.setting_shizuku_section_help)) },
+                    trailingContent = { Icon(HugeIcons.ArrowRight01, null) },
                 )
             }
         }
     }
-}
-
-private enum class StatusColor { Green, Red }
-
-@Composable
-private fun StatusDot(color: StatusColor) {
-    val tint = when (color) {
-        StatusColor.Green -> MaterialTheme.colorScheme.primary
-        StatusColor.Red -> MaterialTheme.colorScheme.error
-    }
-    Canvas(
-        modifier = Modifier
-            .size(10.dp)
-            .padding(end = 4.dp, top = 2.dp),
-    ) {
-        drawCircle(color = tint)
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(stringResource(R.string.setting_shizuku_help_title)) },
+            text = { Text(stringResource(R.string.setting_shizuku_help_body)) },
+            confirmButton = {
+                TextButton(onClick = { showHelp = false }) { Text(stringResource(R.string.common_confirm)) }
+            },
+        )
     }
 }
