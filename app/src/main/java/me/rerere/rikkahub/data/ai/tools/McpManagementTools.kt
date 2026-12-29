@@ -33,6 +33,7 @@ fun createMcpManagementTools(store: SettingsStore): List<Tool> {
     return listOf(
         Tool(
             name = McpManagementToolNames.LIST,
+            requiresManualApproval = true,
             description = "List saved MCP connections and their IDs. Header values and OAuth secrets are not returned.",
             needsApproval = {
                 store.settingsFlow.value.mcpManagementApproval.needsApproval(
@@ -49,6 +50,7 @@ fun createMcpManagementTools(store: SettingsStore): List<Tool> {
         ),
         Tool(
             name = McpManagementToolNames.WRITE,
+            requiresManualApproval = true,
             description = """
                 Create or edit one saved MCP connection. Omit server_id to create; provide an ID from list_mcp_servers
                 to edit. New connections require name and url. For edits, omitted fields retain their latest values,
@@ -110,6 +112,7 @@ fun createMcpManagementTools(store: SettingsStore): List<Tool> {
         ),
         Tool(
             name = McpManagementToolNames.DELETE,
+            requiresManualApproval = true,
             description = "Delete one MCP connection. " +
                 "Use the ID and current name from list_mcp_servers.",
             needsApproval = {

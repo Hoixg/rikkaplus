@@ -17,12 +17,14 @@ private const val EMPTY_TOOL_OUTPUT = "(no output)"
 suspend fun runPendingTools(
     message: UIMessage,
     tools: List<Tool>,
+    reviewApprovals: (suspend (UIMessage, List<UIMessagePart.Tool>) -> Map<String, ApprovalReview>)? = null,
     onUpdate: suspend (UIMessage) -> Unit,
-): Set<String> = ToolExecution(message, tools, onUpdate).run()
+): Set<String> = ToolExecution(message, tools, reviewApprovals, onUpdate).run()
 
 private class ToolExecution(
     private var message: UIMessage,
     private val definitions: List<Tool>,
+    private val reviewApprovals: (suspend (UIMessage, List<UIMessagePart.Tool>) -> Map<String, ApprovalReview>)?,
     private val onUpdate: suspend (UIMessage) -> Unit,
 ) {
     suspend fun run(): Set<String> {
@@ -38,7 +40,8 @@ private class ToolExecution(
 
     // 新的工具调用按定义判断是否需要审批，需要的标为 Pending；返回仍在等待审批的调用
     private suspend fun requestApprovals(current: UIMessage): Set<String> {
-        val updated = current.copy(
+        val reviewable = mutableListOf<UIMessagePart.Tool>()
+        val prepared = current.copy(
             parts = current.parts.map { part ->
                 if (part is UIMessagePart.Tool && !part.isExecuted && part.approvalState == ToolApprovalState.Auto) {
                     val definition = findTool(part.toolName)
@@ -52,14 +55,16 @@ private class ToolExecution(
                             val approval = if (definition.needsApproval(
                                     args
                                 )) {
-                                ToolApprovalState.Pending
+                                ToolApprovalState.Pending()
                             } else {
                                 ToolApprovalState.Auto
                             }
                             part.copy(
                                 input = args.toString(),
                                 approvalState = approval,
-                            )
+                            ).also {
+                                if (approval is ToolApprovalState.Pending && definition.canBeReviewed) reviewable += it
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -71,6 +76,19 @@ private class ToolExecution(
                 }
             }
         )
+        val reviews = if (reviewable.isEmpty()) emptyMap() else reviewApprovals?.invoke(prepared, reviewable).orEmpty()
+        val updated = if (reviews.isEmpty()) prepared else {
+            val reviewedIds = reviewable.mapTo(HashSet()) { it.toolCallId }
+            prepared.copy(parts = prepared.parts.map { part ->
+                if (part !is UIMessagePart.Tool || part.toolCallId !in reviewedIds) return@map part
+                val review = reviews[part.toolCallId] ?: return@map part
+                part.copy(approvalState = if (review.approved) {
+                    ToolApprovalState.AutoApproved(review.reason)
+                } else {
+                    ToolApprovalState.Pending(review.reason)
+                })
+            })
+        }
         if (updated != current) update(updated)
         return updated.getTools().filter { it.isPending }.mapTo(LinkedHashSet()) { it.toolCallId }
     }
@@ -80,7 +98,10 @@ private class ToolExecution(
         val tools = message.getTools().filter { !it.isExecuted }
         for (tool in tools) {
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
-            val runs = tool.approvalState == ToolApprovalState.Auto || tool.approvalState == ToolApprovalState.Approved
+            val runs = when (tool.approvalState) {
+                ToolApprovalState.Auto, ToolApprovalState.Approved, is ToolApprovalState.AutoApproved -> true
+                else -> false
+            }
             if (runs) updateTool(tool.toolCallId) { it.copy(startedAt = Clock.System.now(), finishedAt = null) }
             val output = execute(tool)
             updateTool(tool.toolCallId) {
@@ -107,15 +128,17 @@ private class ToolExecution(
             )
 
             is ToolApprovalState.Answered -> listOf(UIMessagePart.Text(state.answer))
-            ToolApprovalState.Auto, ToolApprovalState.Approved -> runTool(tool)
-            ToolApprovalState.Pending -> error("Tool ${tool.toolCallId} is still waiting for approval")
+            ToolApprovalState.Auto, ToolApprovalState.Approved, is ToolApprovalState.AutoApproved -> runTool(tool)
+            is ToolApprovalState.Pending -> error("Tool ${tool.toolCallId} is still waiting for approval")
         }
 
     private suspend fun runTool(tool: UIMessagePart.Tool): List<UIMessagePart> = try {
         val definition = findTool(tool.toolName) ?: error("Tool ${tool.toolName} not found")
         val args = runCatching { json.parseToJsonElement(tool.input.ifBlank { "{}" }) }
             .getOrElse { error("Invalid tool arguments JSON for ${tool.toolName}: ${it.message}") }
-        check(!definition.needsApproval(args) || tool.approvalState == ToolApprovalState.Approved) {
+        val approved = tool.approvalState == ToolApprovalState.Approved ||
+            (tool.approvalState is ToolApprovalState.AutoApproved && definition.canBeReviewed)
+        check(!definition.needsApproval(args) || approved) {
             "Explicit approval is required for ${tool.toolName}"
         }
         definition.execute(args).ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
@@ -128,6 +151,8 @@ private class ToolExecution(
 
     private fun findTool(name: String) = definitions.find { it.name == name }
 }
+
+private val Tool.canBeReviewed: Boolean get() = !requiresUserInput && !requiresManualApproval
 
 private fun errorOutput(error: String): List<UIMessagePart> =
     listOf(UIMessagePart.Text(buildJsonObject { put("error", error) }.toString()))

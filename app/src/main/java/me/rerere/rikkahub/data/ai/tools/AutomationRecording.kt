@@ -23,7 +23,7 @@ private val excluded = setOf(
     McpManagementToolNames.WRITE, McpManagementToolNames.DELETE, "workspace_shell_output", "workspace_shell_kill",
 )
 
-internal fun RecordedCall.repeatable() = tool !in excluded && !tool.startsWith("termux_session_") &&
+internal fun RecordedCall.repeatable() = tool !in excluded && tool != READ_DOCUMENT_TOOL && !tool.startsWith("termux_session_") &&
     !tool.startsWith("shizuku_task_") && !tool.startsWith("media_task_") &&
     listOf("background", "interactive", "run_in_background").none { arguments[it].toString() == "true" }
 

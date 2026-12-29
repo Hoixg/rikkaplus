@@ -72,7 +72,7 @@ class AutomationToolPresentationTest {
     @Test fun `final approval displays the complete frozen draft without a tool result`() {
         val data =
             AutomationToolPresentation(
-                context("save", approval = ToolApprovalState.Pending, fields = definitionFields(false))
+                context("save", approval = ToolApprovalState.Pending(), fields = definitionFields(false))
             )
         assertEquals("等待审批", data.status)
         assertTrue(data.showSummary)
@@ -85,7 +85,7 @@ class AutomationToolPresentationTest {
     @Test fun `update diff is only shown while waiting for approval`() {
         val changes = listOf(AutomationTaskChange("执行提示词", 1, 1, "--- a/task\n+++ b/task\n-原文\n+新文"))
         val args = JsonObject(definitionFields() + ("task_changes" to JsonInstant.encodeToJsonElement(changes)))
-        val pending = AutomationToolPresentation(context("update", approval = ToolApprovalState.Pending, fields = args))
+        val pending = AutomationToolPresentation(context("update", approval = ToolApprovalState.Pending(), fields = args))
         val applied = AutomationToolPresentation(context("update", buildJsonObject { put("enabled", true) }, fields = args))
         val approved = AutomationToolPresentation(context("update", buildJsonObject { put("enabled", true) },
             approval = ToolApprovalState.Approved, fields = args))
@@ -237,7 +237,7 @@ class AutomationToolPresentationTest {
             put("definition", JsonInstant.encodeToJsonElement(definition))
             put("step_preview", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("检查 · 直接执行 · 1 步")) })
         }
-        val pending = AutomationToolPresentation(context("create", approval = ToolApprovalState.Pending, fields = args))
+        val pending = AutomationToolPresentation(context("create", approval = ToolApprovalState.Pending(), fields = args))
         assertEquals(listOf("检查 · 直接执行 · 1 步"), pending.stepPreview)
         val saved = AutomationToolPresentation(context("create", result = JsonObject(emptyMap()), fields = args))
         assertTrue(saved.stepPreview.isEmpty())

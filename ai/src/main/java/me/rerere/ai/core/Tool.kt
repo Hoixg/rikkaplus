@@ -17,6 +17,10 @@ data class Tool(
     val needsApproval: (JsonElement) -> Boolean = { false },
     /** Resolve local selections before approval, without submitting an external request. */
     val prepareArguments: suspend (JsonElement) -> JsonElement = { it },
+    /** 审批其实是等用户作答（比如提问），只能由用户本人处理，不交给自动审核 */
+    val requiresUserInput: Boolean = false,
+    /** The tool's own approval policy requires an explicit user decision. */
+    val requiresManualApproval: Boolean = false,
     val execute: suspend (JsonElement) -> List<UIMessagePart>
 )
 

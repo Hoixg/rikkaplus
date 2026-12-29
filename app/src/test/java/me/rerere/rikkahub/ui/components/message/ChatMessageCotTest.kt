@@ -99,7 +99,7 @@ class ChatMessageCotTest {
     fun `approval and denial remain visible and do not take over a successful card`() {
         val pending = mediaTool("pending-stop", name = MEDIA_TASK_CANCEL_TOOL).copy(
             output = emptyList(),
-            approvalState = ToolApprovalState.Pending,
+            approvalState = ToolApprovalState.Pending(),
         )
         val denied = mediaTool("denied-stop", name = MEDIA_TASK_CANCEL_TOOL).copy(
             approvalState = ToolApprovalState.Denied("继续生成"),

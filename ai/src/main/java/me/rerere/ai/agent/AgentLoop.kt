@@ -45,7 +45,10 @@ internal class AgentLoop(
             val current = message
             var toolsExecuted = false
             if (current != null && current.getTools().any { !it.isExecuted }) {
-                val pending = runPendingTools(current, request.tools, ::update)
+                val pending = runPendingTools(current, request.tools, reviewApprovals = { prepared, calls ->
+                    events.emit(AgentEvent.ReviewingApprovals)
+                    hooks.reviewApprovals(prepared, calls)
+                }, onUpdate = ::update)
                 if (pending.isNotEmpty()) return finish(AgentFinishReason.AwaitingApproval(pending))
                 toolsExecuted = true
             } else if (current != null && steps > 0) {

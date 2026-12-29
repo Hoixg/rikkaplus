@@ -165,7 +165,7 @@ class McpManagementToolsTest {
         enable()
         val pending = deleteThroughAgent(ToolApprovalState.Auto)
         assertEquals(AgentFinishReason.AwaitingApproval(setOf("delete-call")), pending.reason)
-        assertEquals(ToolApprovalState.Pending, pending.message.getTools().single().approvalState)
+        assertEquals(ToolApprovalState.Pending(), pending.message.getTools().single().approvalState)
         assertEquals(listOf(base), store.settingsFlow.value.mcpServers)
         deleteThroughAgent(ToolApprovalState.Denied("keep"))
         assertEquals(listOf(base), store.settingsFlow.value.mcpServers)
@@ -198,7 +198,7 @@ class McpManagementToolsTest {
         managementCalls().forEach { call ->
             val pending = callThroughAgent(call.name, call.arguments)
             assertEquals(AgentFinishReason.AwaitingApproval(setOf("management-call")), pending.reason)
-            assertEquals(ToolApprovalState.Pending, pending.message.getTools().single().approvalState)
+            assertEquals(ToolApprovalState.Pending(), pending.message.getTools().single().approvalState)
             val denied = callThroughAgent(call.name, call.arguments, ToolApprovalState.Denied("keep"))
             assertEquals(AgentFinishReason.Completed, denied.reason)
             val output = denied.message.getTools().single().output.single() as UIMessagePart.Text

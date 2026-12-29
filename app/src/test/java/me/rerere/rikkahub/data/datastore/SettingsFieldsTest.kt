@@ -134,6 +134,7 @@ class SettingsFieldsTest {
         assertEquals(null, settings.memoryModelId)
         assertEquals(true, settings.dynamicColor)
         assertEquals(true, settings.displaySetting.showTerminalShortcut)
+        assertFalse(settings.enableToolAutoApproval)
     }
 
     @Test
@@ -193,6 +194,7 @@ private val SAMPLE = Settings(
     memoryModelReasoningLevel = ReasoningLevel.HIGH,
     imageGenerationModelId = id(3),
     enableAutoTitle = false,
+    enableToolAutoApproval = true,
     titlePrompt = "title",
     translateModeId = id(4),
     translatePrompt = "translate",
@@ -256,6 +258,7 @@ private val STORED_KEYS = setOf(
     "translate_model",
     "enable_suggestion",
     "enable_auto_title",
+    "enable_tool_auto_approval",
     "image_generation_model",
     "title_prompt",
     "translation_prompt",

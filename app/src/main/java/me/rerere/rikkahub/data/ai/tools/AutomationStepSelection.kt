@@ -60,8 +60,11 @@ private fun chatSteps(messages: List<UIMessage>) = sequence {
     for (message in messages.asReversed()) {
         if (message.role != MessageRole.ASSISTANT || message.isSynthetic) continue
         for (tool in message.getTools().asReversed()) {
-            if (!tool.isExecuted || tool.startedAt == null || tool.finishedAt == null ||
-                (tool.approvalState != ToolApprovalState.Auto && tool.approvalState != ToolApprovalState.Approved)) continue
+            if (!tool.isExecuted || tool.startedAt == null || tool.finishedAt == null) continue
+            when (tool.approvalState) {
+                ToolApprovalState.Auto, ToolApprovalState.Approved, is ToolApprovalState.AutoApproved -> Unit
+                else -> continue
+            }
             val arguments = runCatching { JsonInstant.parseToJsonElement(tool.input) as? JsonObject }.getOrNull() ?: continue
             val call = RecordedCall(tool.toolName, arguments)
             if (!call.repeatable() || tool.output.toolFailed()) continue

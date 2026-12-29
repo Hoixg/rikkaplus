@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.di
 
+import android.content.Context
 import com.google.firebase.Firebase
 import com.google.firebase.analytics.analytics
 import com.google.firebase.crashlytics.crashlytics
@@ -11,6 +12,7 @@ import me.rerere.rikkahub.data.ai.tools.ChatMediaCreation
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.event.AppEventBus
+import me.rerere.rikkahub.data.files.DocumentReader
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
 import me.rerere.rikkahub.service.BackgroundShellManager
 import me.rerere.rikkahub.service.ChatFloatingTracker
@@ -110,6 +112,8 @@ val appModule = module {
         )
     }
 
+    single { DocumentReader(cacheDir = get<Context>().cacheDir) }
+
     single {
         ChatToolFactory(
             context = get(),
@@ -124,6 +128,7 @@ val appModule = module {
             automationRepository = get(),
             cancelAutomation = { get<ChatService>().cancelAutomation(it) },
             backgroundShellManager = get(),
+            documentReader = get(),
         )
     }
 
@@ -144,6 +149,7 @@ val appModule = module {
             templateTransformer = get(),
             workspaceRepository = get(),
             automationRepository = get(),
+            documentReader = get(),
         )
     }
 
@@ -158,6 +164,7 @@ val appModule = module {
             memoryConsolidationScheduler = get(),
             translationHandler = get(),
             metaGenerator = get(),
+            toolApprovalReviewer = get(),
             mcpManager = get(),
             filesManager = get(),
             automationRepository = get(),

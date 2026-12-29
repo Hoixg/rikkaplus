@@ -112,6 +112,7 @@ suspend fun createAutomationTools(
         """.trimIndent()
     return listOf(Tool(
         name = "scheduled_task",
+        requiresManualApproval = true,
         description = """
             Query and manage scheduled tasks of the current assistant. Read actions: list, get, options, history.
             For questions about existing tasks, call list DIRECTLY with only action=list. No conversation lookup, options, recent_chats or conversation_search is needed first; the current assistant is already known.

@@ -80,7 +80,7 @@ class AutomationReservationTest {
                         toolCallId = "approval",
                         toolName = "write_file",
                         input = "{}",
-                        approvalState = ToolApprovalState.Pending
+                        approvalState = ToolApprovalState.Pending()
                     )
                 )
             )
