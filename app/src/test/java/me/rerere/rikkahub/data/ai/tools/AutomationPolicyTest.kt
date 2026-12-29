@@ -52,4 +52,14 @@ class AutomationPolicyTest {
             assertTrue(runCatching { requireAutomationAction(it, targets) }.isFailure)
         }
     }
+
+    @Test fun `AI trigger node only offers the preselected node action`() {
+        assertEquals(
+            automationReadActions + AUTOMATION_TRIGGER_NODE,
+            automationActionsFor(setOf("legacy-target"), canTriggerCurrentNode = true),
+        )
+        assertFalse(AUTOMATION_TRIGGER_NODE in automationActionsFor(emptySet()))
+        assertFalse(AUTOMATION_TRIGGER_NODE in automationActionsFor(null))
+        assertFalse(automationNeedsApproval(AUTOMATION_TRIGGER_NODE, emptySet()))
+    }
 }

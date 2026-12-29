@@ -24,11 +24,13 @@ import me.rerere.rikkahub.data.automation.AutomationRepository
 import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.AutomationTask
 import me.rerere.rikkahub.data.automation.PromptMode
+import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.data.automation.TaskRuleKind
 import me.rerere.rikkahub.data.automation.TaskRuleOperator
+import me.rerere.rikkahub.data.automation.TriggerMode
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.repository.ConversationRepository
@@ -38,6 +40,7 @@ import kotlin.uuid.Uuid
 internal val automationReadActions = setOf("list", "get", "options", "history")
 internal const val AUTOMATION_READ_PROMPT = "read_prompt"
 internal const val AUTOMATION_RUN_PROMPT = "run_prompt"
+internal const val AUTOMATION_TRIGGER_NODE = "trigger_node"
 internal enum class AutomationApprovalOperation(val action: String) {
     CREATE("create"), UPDATE("update"), RUN("run"), DELETE("delete"),
 }
@@ -51,11 +54,13 @@ internal fun automationActionsFor(
     scheduledTargets: Set<String>?,
     hasExecutionPrompts: Boolean = false,
     canSelectRecording: Boolean = false,
+    canTriggerCurrentNode: Boolean = false,
 ): Set<String> = when {
     scheduledTargets == null -> automationReadActions + automationWriteActions + AUTOMATION_LIST_STEPS
     else -> buildSet {
         addAll(automationReadActions)
-        if (scheduledTargets.isNotEmpty()) add("run")
+        if (canTriggerCurrentNode) add(AUTOMATION_TRIGGER_NODE)
+        else if (scheduledTargets.isNotEmpty()) add("run")
         if (hasExecutionPrompts) add(AUTOMATION_READ_PROMPT)
         if (canSelectRecording) add(AUTOMATION_RUN_PROMPT)
     }
@@ -87,11 +92,17 @@ suspend fun createAutomationTools(
     val conversation = conversationId.toString()
     val scheduledRun = repository.forConversation(conversation)
     val scheduledTargets = scheduledRun?.let { repository.allowedTriggerTaskIds(it) }
+    val triggerNode = scheduledRun?.definition?.activeAiTrigger
     val promptScope = scheduledRun?.definition?.takeIf { it.executionPrompts.isNotEmpty() }
     val actions = automationActionsFor(
         scheduledTargets, promptScope != null, promptScope?.canSelectRecording == true && onRecordingSelected != null,
+        canTriggerCurrentNode = triggerNode != null,
     )
     val executionScope = when {
+        triggerNode != null ->
+            "This is an AI trigger node. Check its instructions and the current run's results to decide whether to trigger " +
+                "the configured task. When justified, call scheduled_task with only action=trigger_node. If the condition " +
+                "is not met or evidence is insufficient, briefly explain why and finish without calling it. The configured next node runs either way."
         scheduledTargets == null ->
             "Run a task only on request. When asked to schedule the workflow just tested, save the relevant verified calls in recordings in the same create/update. Markdown alone does not save executable steps."
         scheduledTargets.isNotEmpty() ->
@@ -109,6 +120,7 @@ suspend fun createAutomationTools(
             Insert a node by linking its predecessor to the new node, or make it the first node if it is the entry. When removing a node, update every link to that node to the intended following node or null. Links can only point forward in the list. A null destination ends the task.
             Branch nodes use an ordered rules list. The first matching rule follows targetNodeId. If none match, follow fallbackNodeId. For TIME set value and endValue to HH:mm. NUMBER compares a numeric value and TEXT compares text. Use field for a dotted JSON path from the previous result. To compare the whole result, omit field for NUMBER or TEXT.
             An output node writes tool text from the last executed action node into the task chat without a model call. By default it uses the last call. Set toolName for the last call of a named tool and optionally toolOccurrence to select its Nth call (starting at 1). Optional field selects a dotted JSON path. Set nextNodeId to continue.
+            For existing trigger nodes, preserve taskId, taskName, execution, and condition exactly when changing routing.
         """.trimIndent()
     return listOf(Tool(
         name = "scheduled_task",
@@ -147,7 +159,8 @@ suspend fun createAutomationTools(
             InputSchema.Obj(buildJsonObject {
                 put("action", buildJsonObject {
                     put("type", "string")
-                    put("description", "Query existing tasks: list directly, then get/history by task ID. options only prepares IDs or explicitly requested model/chat choices; never use it before list/get/history.")
+                    val queryHelp = "Query existing tasks: list directly, then get/history by task ID. options only prepares IDs or explicitly requested model/chat choices; never use it before list/get/history."
+                    put("description", if (triggerNode == null) queryHelp else "$queryHelp trigger_node takes no other fields and queues only the current node's configured task.")
                     put("enum", JsonArray(actions.map(::JsonPrimitive)))
                 })
                 listOf("id", "revision", "request_id", "run_id", "target_conversation_id").forEach { put(it, field("string")) }
@@ -256,6 +269,7 @@ suspend fun createAutomationTools(
             val args = input.jsonObject
             val action = args.text("action").orEmpty()
             require(action in actions) { "当前会话不支持此操作" }
+            if (action == AUTOMATION_TRIGGER_NODE) require(args.size == 1) { "触发任务节点只需要 action，目标已由用户选定" }
             if (action !in automationWriteActions) {
                 input
             } else {
@@ -279,6 +293,11 @@ suspend fun createAutomationTools(
             val args = input.jsonObject
             fun text(key: String) = args[key]?.jsonPrimitive?.contentOrNull
             val action = text("action").orEmpty()
+            if (action == AUTOMATION_TRIGGER_NODE) {
+                require(args.size == 1 && scheduledRun != null && triggerNode != null) { "仅能触发当前节点中选定的任务" }
+                val status = queueAutomationTrigger(repository, scheduledRun, triggerNode)
+                return@execute listOf(UIMessagePart.Text(JsonPrimitive(status).toString()))
+            }
             if (action == AUTOMATION_RUN_PROMPT) {
                 require(action in actions && scheduledRun != null && onRecordingSelected != null) { "当前会话不支持执行步骤" }
                 val name = requireNotNull(args.text("prompt_name")) { "请指定执行提示词名称" }
@@ -370,6 +389,30 @@ suspend fun createAutomationTools(
     ))
 }
 
+/** Both execution modes queue the same target once per run and node. */
+internal suspend fun queueAutomationTrigger(
+    repository: AutomationRepository,
+    run: AutomationRun,
+    node: TaskNode.Trigger,
+): String {
+    val target = checkNotNull(repository.task(node.taskId)) {
+        "「${node.taskName}」已删除，请重新选择要触发的定时任务"
+    }
+    val queued = checkNotNull(repository.queue(
+        target.id,
+        target.revision,
+        requestId = run.flowMessageId(node.id, "trigger").toString(),
+        triggeredByRunId = run.id,
+        triggerNodeId = node.id,
+    ))
+    repository.kick()
+    return if (queued.state == RunState.SKIPPED) {
+        "已跳过「${target.definition.name}」：${queued.detail}。"
+    } else {
+        "已将「${target.definition.name}」加入执行队列。"
+    }
+}
+
 private fun automationFlowSchema(): JsonObject {
     fun string(description: String, nullable: Boolean = false) = buildJsonObject {
         if (nullable) put("type", buildJsonArray { add("string"); add("null") }) else put("type", "string")
@@ -394,6 +437,12 @@ private fun automationFlowSchema(): JsonObject {
                         put("nextNodeId", string("Action, output or trigger. Next node ID. Null or omitted ends the task.", nullable = true))
                         put("taskId", string("Trigger only. Preserve the target task ID of the existing node. Only the user can add a trigger or change its target in the task editor."))
                         put("taskName", string("Trigger only. Preserve the saved target task name."))
+                        put("execution", buildJsonObject {
+                            put("type", "string")
+                            put("enum", JsonArray(TriggerMode.entries.map { JsonPrimitive(it.name) }))
+                            put("description", "Trigger only. Preserve the user's execution mode; omitted mode defaults to DIRECT.")
+                        })
+                        put("condition", string("Trigger only. Preserve the user's condition for AI execution."))
                         put("name", string("Branch or output display name. Defaults to 输出文本 for output."))
                         put("field", string("Output only. Optional dotted JSON path, such as stdout. Omit for all tool text."))
                         put("toolName", string("Output only. Exact name of a tool from the last executed action. Defaults to the last tool."))
@@ -590,9 +639,8 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
     val definition = JsonInstant.decodeFromJsonElement<TaskDefinition>(JsonObject(merged)).copy(assistantId = assistantId)
     val savedTriggers = current?.flow?.nodes.orEmpty().filterIsInstance<TaskNode.Trigger>().associateBy { it.id }
     require(definition.flow?.nodes.orEmpty().filterIsInstance<TaskNode.Trigger>().all { node ->
-        val previous = savedTriggers[node.id]
-        previous?.taskId == node.taskId && previous.taskName == node.taskName
-    }) { "添加触发任务节点或修改目标任务需在定时任务编辑页操作" }
+        savedTriggers[node.id]?.copy(nextNodeId = node.nextNodeId) == node
+    }) { "添加触发任务节点或修改目标、执行方式和条件需在定时任务编辑页操作" }
     val edits = args["prompt_edits"]?.jsonArray ?: listOf(args).filter {
         "old_text" in it || "new_text" in it || "replace_all" in it
     }

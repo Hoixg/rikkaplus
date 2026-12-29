@@ -93,6 +93,36 @@ class AutomationTaskTest {
         assertEquals(selected, AutomationConverters.decodeDefinition(AutomationConverters.encodeDefinition(selected)))
     }
 
+    @Test fun `AI trigger uses the current node and only exposes its user-selected target`() {
+        val target = task.copy(id = "22222222-2222-4222-8222-222222222222")
+        val other = task.copy(id = "33333333-3333-4333-8333-333333333333")
+        val trigger = TaskNode.Trigger(
+            "fallback", target.id, "补跑", execution = TriggerMode.AI, condition = "巡检失败时触发",
+        )
+        val source = task.copy(definition = definition.copy(
+            flow = TaskFlow(listOf(trigger)),
+            allowedTriggerTaskIds = setOf(other.id),
+        ))
+        source.definition.validate()
+        assertFalse(source.definition.directOnly)
+        val snapshot = source.definition.forRun()
+        val restored = AutomationConverters.decodeDefinition(AutomationConverters.encodeDefinition(snapshot))
+        assertEquals(trigger, restored.activeAiTrigger)
+        val run = AutomationRun("run-id", source.id, restored, 1000, false, RunState.RUNNING)
+        assertEquals(emptySet<String>(), run.allowedTriggerTaskIds(source))
+        assertTrue(run.definitionForTriggeredTask(target, source, trigger.id).isTriggeredRun)
+        assertThrows(IllegalArgumentException::class.java) { run.definitionForTriggeredTask(other, source) }
+        assertThrows(IllegalArgumentException::class.java) { run.definitionForTriggeredTask(other, source, trigger.id) }
+        val child = restored.copy(isTriggeredRun = true)
+        assertNull(child.activeAiTrigger)
+        assertTrue(child.directOnly)
+        val legacy = AutomationConverters.decodeDefinition(
+            """{"flow":{"nodes":[{"type":"trigger","id":"fallback","taskId":"${target.id}"}]}}"""
+        ).forRun()
+        assertTrue(legacy.directOnly)
+        assertNull(legacy.activeAiTrigger)
+    }
+
     @Test fun `reordering and deduplicating times preserves an unconsumed late alarm`() {
         val before = definition.copy(schedule = TaskSchedule(timesMinutes = listOf(600, 1080)))
         val calendar = task.copy(definition = before, nextRunAt = 1000)

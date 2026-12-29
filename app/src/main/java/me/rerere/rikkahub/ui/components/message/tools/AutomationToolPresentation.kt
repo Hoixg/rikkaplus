@@ -10,6 +10,7 @@ import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_LIST_STEPS
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_READ_PROMPT
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_RUN_PROMPT
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_TRIGGER_NODE
 import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskDefinition
@@ -79,6 +80,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         "delete" -> "删除定时任务"
         "set_enabled" -> "修改启停草稿"
         "run" -> "立即执行任务"
+        AUTOMATION_TRIGGER_NODE -> "触发定时任务"
         "cancel" -> "取消本次执行"
         "list" -> "查询任务列表"
         "get" -> "查看任务详情"
@@ -106,6 +108,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         action == "save" -> "已保存"
         action == "delete" -> "已删除任务"
         action == "run" -> "已提交执行请求"
+        action == AUTOMATION_TRIGGER_NODE -> (context.content as? JsonPrimitive)?.content
         action == "cancel" -> "已取消本次执行"
         action == "list" -> if (tasks.isEmpty()) "暂无定时任务" else "共 ${tasks.size} 个任务"
         action == "history" -> if (runs.isEmpty()) "尚无运行记录" else "最近 ${runs.size} 次执行"
@@ -115,7 +118,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
     }
     val showSummary = context.tool.approvalState !is ToolApprovalState.Denied &&
         (error != null || task != null && (!isDraft || action == "get") ||
-            context.tool.isExecuted && action in setOf("list", "history"))
+            context.tool.isExecuted && action in setOf("list", "history", AUTOMATION_TRIGGER_NODE))
 
     private fun preview(source: JsonObject?, includeState: Boolean = true): AutomationTaskPreview? {
         if (source == null) return null

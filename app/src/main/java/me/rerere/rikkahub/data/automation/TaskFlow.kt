@@ -51,7 +51,14 @@ sealed interface TaskNode {
         val taskId: String = "",
         val taskName: String = "",
         val nextNodeId: String? = null,
+        val execution: TriggerMode = TriggerMode.DIRECT,
+        val condition: String = "",
     ) : TaskNode
+}
+
+@Serializable
+enum class TriggerMode(val label: String) {
+    AI("AI 执行"), DIRECT("直接执行"),
 }
 
 @Serializable

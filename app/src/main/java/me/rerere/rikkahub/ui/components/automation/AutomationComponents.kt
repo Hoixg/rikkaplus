@@ -238,7 +238,7 @@ internal fun AutomationTaskFlow(
                         HugeIcons.Text, "编辑输出文本", index, titles[node.nextNodeId] ?: "结束任务", unlinked, onOpen,
                     )
                     is TaskNode.Trigger -> LinearNodeCard(
-                        node.taskName.ifBlank { "触发任务" }, "触发任务", HugeIcons.CalendarClock, "编辑触发任务",
+                        node.taskName.ifBlank { "触发任务" }, "触发任务 · ${node.execution.label}", HugeIcons.CalendarClock, "编辑触发任务",
                         index, titles[node.nextNodeId] ?: "结束任务", unlinked, onOpen,
                     )
                 }

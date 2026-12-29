@@ -81,7 +81,7 @@ data class AutomationRun(
     val detail: String = "",
 ) {
     internal fun allowedTriggerTaskIds(currentTask: AutomationTask?): Set<String> {
-        if (definition.isTriggeredRun || currentTask == null || currentTask.id != taskId ||
+        if (definition.isTriggeredRun || definition.activeAiTrigger != null || currentTask == null || currentTask.id != taskId ||
             currentTask.assistantId != definition.assistantId
         ) return emptySet()
         return definition.allowedTriggerTaskIds.intersect(currentTask.definition.allowedTriggerTaskIds) - taskId

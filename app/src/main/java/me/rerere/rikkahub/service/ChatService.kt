@@ -55,6 +55,7 @@ import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.prompts.buildCompressPrompt
 import me.rerere.rikkahub.data.ai.tools.InvalidMcpServerNamesException
 import me.rerere.rikkahub.data.ai.tools.flowMessageId
+import me.rerere.rikkahub.data.ai.tools.queueAutomationTrigger
 import me.rerere.rikkahub.data.ai.tools.handoffHistory
 import me.rerere.rikkahub.data.ai.tools.handoffMessageId
 import me.rerere.rikkahub.data.ai.tools.recordedCallPrefix
@@ -67,6 +68,7 @@ import me.rerere.rikkahub.data.automation.AutomationRun
 import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskNode
+import me.rerere.rikkahub.data.automation.TriggerMode
 import me.rerere.rikkahub.data.automation.selectDestination
 import me.rerere.rikkahub.data.automation.sourceLabel
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -483,8 +485,10 @@ class ChatService(
                         definition.modelId?.let { currentSettings.findModelById(Uuid.parse(it)) ?: error("任务指定的模型已删除") }
                             ?: currentSettings.getChatModelOf(session.state.value) ?: error("未选择执行模型")
                     }
-                    if (definition.needsPromptChoice || definition.executionPrompts.any { it.execution == PromptMode.AI }) {
-                        require(model != null && ModelAbility.TOOL in model.abilities) { "执行提示词需要支持工具调用的模型" }
+                    if (definition.hasAiTrigger || definition.needsPromptChoice ||
+                        definition.executionPrompts.any { it.execution == PromptMode.AI }
+                    ) {
+                        require(model != null && ModelAbility.TOOL in model.abilities) { "AI 执行需要支持工具调用的模型" }
                     }
                     val modelLabel = model?.let {
                         listOfNotNull(it.displayName.ifBlank { it.modelId }, it.findProvider(currentSettings.providers)?.name)
@@ -1012,27 +1016,28 @@ class ChatService(
                 }
                 is TaskNode.Trigger -> {
                     val id = current.flowMessageId(node.id, "trigger")
-                    if (current.definition.isTriggeredRun) {
-                        publishFlowMessage(session, id, "已跳过「${node.taskName}」：被触发的任务不能继续触发其他任务。")
-                    } else {
-                        val repository = checkNotNull(automationRepository)
-                        val target = checkNotNull(repository.task(node.taskId)) {
-                            "「${node.taskName}」已删除，请重新选择要触发的定时任务"
+                    when {
+                        current.definition.isTriggeredRun -> {
+                            publishFlowMessage(session, id, "已跳过「${node.taskName}」：被触发的任务不能继续触发其他任务。")
                         }
-                        val queued = checkNotNull(repository.queue(
-                            target.id,
-                            target.revision,
-                            requestId = id.toString(),
-                            triggeredByRunId = current.id,
-                            triggerNodeId = node.id,
-                        ))
-                        repository.kick()
-                        val status = if (queued.state == RunState.SKIPPED) {
-                            "已跳过「${target.definition.name}」：${queued.detail}。"
-                        } else {
-                            "已将「${target.definition.name}」加入执行队列。"
+                        node.execution == TriggerMode.DIRECT -> {
+                            val status = queueAutomationTrigger(checkNotNull(automationRepository), current, node)
+                            publishFlowMessage(session, id, status)
                         }
-                        publishFlowMessage(session, id, status)
+                        else -> {
+                            val marker = current.flowMessageId(node.id)
+                            if (session.state.value.currentMessages.none { it.id == marker }) {
+                                val request = buildString {
+                                    append("判断本次是否需要触发「${node.taskName}」。")
+                                    current.definition.prompt.takeIf { it.isNotBlank() }?.let { append("\n\n任务说明\n$it") }
+                                    node.condition.takeIf { it.isNotBlank() }?.let { append("\n\n触发条件\n$it") }
+                                }
+                                val message = UIMessage.user(request).copy(id = marker)
+                                session.update { it.copy(messageNodes = it.messageNodes + message.toMessageNode()) }
+                            }
+                            val result = performTurn(session)
+                            if (result !is TurnResult.Finished || result.reason != AgentFinishReason.Completed) return result
+                        }
                     }
                     node.nextNodeId
                 }

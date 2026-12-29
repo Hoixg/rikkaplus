@@ -34,6 +34,7 @@ import me.rerere.rikkahub.data.automation.TaskBranchRule
 import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.data.automation.TaskRuleKind
 import me.rerere.rikkahub.data.automation.TaskRuleOperator
+import me.rerere.rikkahub.data.automation.TriggerMode
 import me.rerere.rikkahub.data.automation.validate
 import me.rerere.rikkahub.ui.components.automation.automationChoiceItem
 import me.rerere.rikkahub.data.automation.conditionLabel
@@ -41,6 +42,8 @@ import me.rerere.rikkahub.data.automation.isResultFieldPath
 import me.rerere.rikkahub.data.automation.label
 import me.rerere.rikkahub.data.automation.title
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
+import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.utils.JsonInstant
 import java.time.LocalTime
 
@@ -110,7 +113,7 @@ internal fun AutomationNodeRoutingEditor(
         onConfirm = {
             onConfirm(when (val current = draft) {
                 is TaskNode.Action -> current
-                is TaskNode.Trigger -> current
+                is TaskNode.Trigger -> current.copy(condition = current.condition.trim())
                 is TaskNode.Branch -> current.copy(name = current.name.trim())
                 is TaskNode.Output -> current.copy(
                     name = current.name.trim(),
@@ -144,6 +147,30 @@ internal fun AutomationNodeRoutingEditor(
                         placeholder = if (current.taskId.isBlank()) "请选择" else "任务已不可用",
                     ) { id ->
                         draft = current.copy(taskId = id, taskName = triggerTasks.first { it.id == id }.definition.name)
+                    }
+                    ConnectedChoiceButtons(
+                        options = TriggerMode.entries,
+                        selected = current.execution,
+                        onSelect = { draft = current.copy(execution = it) },
+                    ) { mode, selected ->
+                        ConnectedChoiceLabel(mode.label, selected)
+                    }
+                    if (current.execution == TriggerMode.AI) {
+                        OutlinedTextField(
+                            value = current.condition,
+                            onValueChange = { draft = current.copy(condition = it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("触发条件（可选）") },
+                            placeholder = { Text("例如：只有巡检失败时才触发") },
+                            minLines = 2,
+                            maxLines = 5,
+                            shape = MaterialTheme.shapes.large,
+                        )
+                        Text(
+                            "AI 根据任务说明和本次运行结果，判断是否触发所选任务。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     NodeDropdown("下一步", current.nextNodeId, destinations) {
                         draft = current.copy(nextNodeId = it)

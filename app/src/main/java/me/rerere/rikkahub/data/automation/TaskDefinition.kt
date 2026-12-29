@@ -177,8 +177,13 @@ data class TaskDefinition(
 ) {
     val procedure get() = procedureIndex?.let { executionPrompts[it] }
     private val hasTriggerNode get() = flow?.nodes?.any { it is TaskNode.Trigger } == true
+    internal val hasAiTrigger get() = !isTriggeredRun &&
+        flow?.nodes?.any { it is TaskNode.Trigger && it.execution == TriggerMode.AI } == true
+    internal val activeAiTrigger: TaskNode.Trigger?
+        get() = (flow?.nodes?.firstOrNull { it.id == flowNodeId } as? TaskNode.Trigger)
+            ?.takeIf { !isTriggeredRun && it.execution == TriggerMode.AI }
     val directOnly get() = (executionPrompts.isNotEmpty() || hasTriggerNode) &&
-        executionPrompts.all { it.execution == PromptMode.DIRECT }
+        !hasAiTrigger && executionPrompts.all { it.execution == PromptMode.DIRECT }
 
     val hasFlow get() = flow?.nodes?.isNotEmpty() == true
     val needsPromptChoice get() = !hasFlow && executionPrompts.size > 1 && !directOnly

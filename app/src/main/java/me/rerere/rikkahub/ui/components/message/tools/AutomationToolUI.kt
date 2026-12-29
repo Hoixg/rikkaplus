@@ -39,6 +39,7 @@ import me.rerere.rikkahub.data.ai.tools.AUTOMATION_PROMPT_FIELD
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_LIST_STEPS
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_READ_PROMPT
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_RUN_PROMPT
+import me.rerere.rikkahub.data.ai.tools.AUTOMATION_TRIGGER_NODE
 import me.rerere.rikkahub.data.ai.tools.AutomationTaskChange
 import me.rerere.rikkahub.ui.components.automation.AutomationDefinitionDetails
 import me.rerere.rikkahub.ui.components.automation.AutomationRunContent
@@ -60,7 +61,7 @@ object AutomationToolUI : ToolUIRenderer {
         "update", "set_enabled" -> HugeIcons.FileEdit
         "save" -> HugeIcons.Tick01
         "delete" -> HugeIcons.Delete01
-        "run", AUTOMATION_RUN_PROMPT -> HugeIcons.Play
+        "run", AUTOMATION_RUN_PROMPT, AUTOMATION_TRIGGER_NODE -> HugeIcons.Play
         "cancel" -> HugeIcons.Cancel01
         else -> HugeIcons.CalendarClock
     }

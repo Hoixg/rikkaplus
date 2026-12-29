@@ -17,6 +17,7 @@ import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
 import me.rerere.rikkahub.data.automation.TaskFlow
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskNode
+import me.rerere.rikkahub.data.automation.TriggerMode
 import me.rerere.rikkahub.data.automation.selectDestination
 import me.rerere.rikkahub.data.automation.TaskSchedule
 import me.rerere.rikkahub.utils.JsonInstant
@@ -69,7 +70,7 @@ class AutomationToolEditingTest {
         assertEquals(definition.copy(prompt = "新要求"), edit("""{"definition":{"prompt":"新要求"}}"""))
     }
 
-    @Test fun `editing a flow cannot add or retarget task triggers`() {
+    @Test fun `editing a flow cannot change a trigger node's user settings`() {
         val node = TaskNode.Trigger("trigger", taskId, "补跑")
         val linked = definition.copy(flow = TaskFlow(listOf(node)))
         fun updateFlow(next: TaskNode.Trigger, current: TaskDefinition): TaskDefinition = edit(
@@ -78,6 +79,8 @@ class AutomationToolEditingTest {
         assertEquals(linked, updateFlow(node, linked))
         assertThrows(IllegalArgumentException::class.java) { updateFlow(node, definition) }
         assertThrows(IllegalArgumentException::class.java) { updateFlow(node.copy(taskId = assistantId), linked) }
+        assertThrows(IllegalArgumentException::class.java) { updateFlow(node.copy(execution = TriggerMode.AI), linked) }
+        assertThrows(IllegalArgumentException::class.java) { updateFlow(node.copy(condition = "always"), linked) }
     }
 
     @Test fun `a run sees names and reads one body from its frozen definition`() {
