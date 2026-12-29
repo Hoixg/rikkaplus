@@ -258,37 +258,6 @@ class FilesManager(
         )
     }
 
-    fun getImagesDir(): File {
-        val dir = context.filesDir.resolve("images")
-        if (!dir.exists()) {
-            dir.mkdirs()
-        }
-        return dir
-    }
-
-    @OptIn(ExperimentalEncodingApi::class)
-    fun createImageFileFromBase64(base64Data: String, filePath: String): File {
-        val data = if (base64Data.startsWith("data:image")) {
-            base64Data.substringAfter("base64,")
-        } else {
-            base64Data
-        }
-
-        val byteArray = Base64.decode(data.toByteArray())
-        val file = File(filePath)
-        file.parentFile?.mkdirs()
-        file.writeBytes(byteArray)
-        return file
-    }
-
-    fun listImageFiles(): List<File> {
-        val imagesDir = getImagesDir()
-        return imagesDir.listFiles()
-            ?.filter { it.isFile && it.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp") }
-            ?.toList()
-            ?: emptyList()
-    }
-
     @OptIn(ExperimentalEncodingApi::class)
     suspend fun saveMessageImage(activityContext: Context, image: String) = withContext(Dispatchers.IO) {
         val activity = requireNotNull(activityContext.getActivity()) { "Activity not found" }

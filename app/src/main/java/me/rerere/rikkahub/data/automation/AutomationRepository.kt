@@ -67,7 +67,8 @@ class AutomationRepository(
     suspend fun save(id: String, definition: TaskDefinition, enabled: Boolean?, revision: String? = null): String {
         recover()
         Uuid.parse(id)
-        require(definition.procedureIndex == null && definition.flowNodeId == null && definition.flowPreviousActionId == null)
+        require(definition.procedureIndex == null && definition.flowNodeId == null &&
+            definition.flowPreviousActionId == null && !definition.isTriggeredRun)
         validate(definition)
         return lock.withLock {
             val now = System.currentTimeMillis()
@@ -77,6 +78,16 @@ class AutomationRepository(
                 return@withLock before.revision
             }
             require(before?.revision == revision) { "任务已变化，请重新读取后修改" }
+            val previousTargets = before?.takeIf { it.assistantId == definition.assistantId }
+                ?.definition?.flow?.nodes.orEmpty().filterIsInstance<TaskNode.Trigger>()
+                .associate { it.id to it.taskId }
+            definition.flow?.nodes.orEmpty().filterIsInstance<TaskNode.Trigger>().forEach { node ->
+                if (previousTargets[node.id] != node.taskId) {
+                    require(node.taskId != id && dao.task(node.taskId)?.assistantId == definition.assistantId) {
+                        "请选择当前助手的其他定时任务"
+                    }
+                }
+            }
             val shouldEnable = enabled ?: before?.enabled ?: false
             require(!shouldEnable || before?.enabled == true || AutomationAlarms.allowed(context)) { "请先授权精确闹钟，或保存为停用任务" }
             require(dao.tasks().none { it.id != id && it.assistantId == definition.assistantId && it.definition.name == definition.name }) {
@@ -120,7 +131,9 @@ class AutomationRepository(
         requestId: String = Uuid.random().toString(),
         dueAt: Long? = null,
         triggeredByRunId: String? = null,
+        triggerNodeId: String? = null,
     ): AutomationRun? {
+        require(triggerNodeId == null || (triggeredByRunId != null && dueAt == null))
         recover()
         val result = lock.withLock {
             database.withTransaction {
@@ -132,7 +145,7 @@ class AutomationRepository(
                 require(task.revision == revision) { "任务已变化，请重新读取" }
                 val definition = triggeredByRunId?.let { sourceId ->
                     val source = requireNotNull(dao.run(sourceId)) { "触发本次执行的定时任务已结束" }
-                    source.definitionForTriggeredTask(task, dao.task(source.taskId))
+                    source.definitionForTriggeredTask(task, dao.task(source.taskId), triggerNodeId)
                 } ?: task.definition
                 val active = dao.active().firstOrNull { it.taskId == id }
                 if (dueAt != null) {

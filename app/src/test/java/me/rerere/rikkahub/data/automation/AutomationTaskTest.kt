@@ -3,6 +3,7 @@ package me.rerere.rikkahub.data.automation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,7 +40,7 @@ class AutomationTaskTest {
         val parent = AutomationRun("run-id", sourceTask.id, sourceTask.definition, 1000, false, RunState.RUNNING)
         val target = task.copy(id = "fallback", definition = definition.copy(allowedTriggerTaskIds = setOf(task.id)))
         val childDefinition = parent.definitionForTriggeredTask(target, sourceTask)
-        assertEquals(definition, childDefinition)
+        assertEquals(definition.copy(isTriggeredRun = true), childDefinition)
         assertEquals(setOf(task.id), target.definition.allowedTriggerTaskIds)
 
         val restored = AutomationConverters.decodeDefinition(AutomationConverters.encodeDefinition(childDefinition))
@@ -58,7 +59,31 @@ class AutomationTaskTest {
         assertEquals(setOf("kept"), run.allowedTriggerTaskIds(updated))
         assertTrue(runCatching { run.definitionForTriggeredTask(task.copy(id = "removed"), updated) }.isFailure)
         assertTrue(runCatching { run.definitionForTriggeredTask(task.copy(id = "new"), updated) }.isFailure)
-        assertEquals(definition, run.definitionForTriggeredTask(task.copy(id = "kept"), updated))
+        assertEquals(definition.copy(isTriggeredRun = true), run.definitionForTriggeredTask(task.copy(id = "kept"), updated))
+    }
+
+    @Test fun `trigger node queues only its current user-selected target`() {
+        val node = TaskNode.Trigger("trigger", "22222222-2222-4222-8222-222222222222", "补跑")
+        val source = task.copy(definition = definition.copy(prompt = "", flow = TaskFlow(listOf(node))))
+        source.definition.validate()
+        assertTrue(source.definition.directOnly)
+        val target = task.copy(id = node.taskId)
+        val run = AutomationRun("run-id", source.id, source.definition.forRun(), 1000, false, RunState.RUNNING)
+        val restored = AutomationConverters.decodeDefinition(AutomationConverters.encodeDefinition(run.definition))
+        assertEquals(node, restored.flow?.nodes?.single())
+        assertEquals(node.id, restored.flowNodeId)
+        assertTrue(run.definitionForTriggeredTask(target, source, node.id).isTriggeredRun)
+        assertThrows(IllegalArgumentException::class.java) { run.definitionForTriggeredTask(target, source) }
+        assertThrows(IllegalArgumentException::class.java) { run.definitionForTriggeredTask(target, source, "other-node") }
+        assertThrows(IllegalArgumentException::class.java) {
+            run.definitionForTriggeredTask(target.copy(id = "different-target"), source, node.id)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            run.definitionForTriggeredTask(target, source.copy(definition = definition), node.id)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            run.copy(definition = restored.copy(isTriggeredRun = true)).definitionForTriggeredTask(target, source, node.id)
+        }
     }
 
     @Test fun `only explicit target IDs grant permission after restoring a task definition`() {

@@ -6,8 +6,6 @@ import kotlinx.serialization.json.JsonElement
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.core.Tool
 import me.rerere.ai.core.TokenUsage
-import me.rerere.ai.ui.ImageGenSize
-import me.rerere.ai.ui.ImageGenerationItem
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import kotlin.uuid.Uuid
@@ -38,20 +36,6 @@ interface Provider<T : ProviderSetting> {
     ): EmbeddingGenerationResult {
         error("Embedding generation is not supported")
     }
-
-    suspend fun generateImage(
-        providerSetting: ProviderSetting,
-        params: ImageGenerationParams,
-    ): Flow<ImageGenerationItem> {
-        error("Image generation is not supported")
-    }
-
-    suspend fun editImage(
-        providerSetting: ProviderSetting,
-        params: ImageEditParams,
-    ): Flow<ImageGenerationItem> {
-        error("Image edit is not supported")
-    }
 }
 
 @Serializable
@@ -74,29 +58,6 @@ data class TextGenerationParams(
     val customHeaders: List<CustomHeader> = emptyList(),
     val customBody: List<CustomBody> = emptyList(),
     val sessionId: String? = Uuid.random().toString(),
-)
-
-@Serializable
-data class ImageGenerationParams(
-    val model: Model,
-    val prompt: String,
-    val numOfImages: Int = 1,
-    val size: String = ImageGenSize.AUTO.value,
-    val partialImages: Int = 2,
-    val customHeaders: List<CustomHeader> = emptyList(),
-    val customBody: List<CustomBody> = emptyList(),
-)
-
-@Serializable
-data class ImageEditParams(
-    val model: Model,
-    val prompt: String,
-    val images: List<String>,
-    val numOfImages: Int = 1,
-    val size: String = ImageGenSize.AUTO.value,
-    val partialImages: Int = 2,
-    val customHeaders: List<CustomHeader> = emptyList(),
-    val customBody: List<CustomBody> = emptyList(),
 )
 
 @Serializable

@@ -119,6 +119,8 @@ import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 
 private const val TAG = "ChatService"
+private const val AUTOMATION_RUN_LIMIT_MINUTES = 30
+private const val AUTOMATION_RUN_LIMIT_MS = AUTOMATION_RUN_LIMIT_MINUTES * 60_000L
 
 // 一轮回复里连续调用工具可以跑很久，每隔这么久把已经执行完的步骤落一次库
 private val TurnCheckpointInterval = 30.seconds
@@ -915,11 +917,11 @@ class ChatService(
         val started = android.os.SystemClock.elapsedRealtime()
         val wakeLock = context.getSystemService(android.os.PowerManager::class.java)
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "${context.packageName}:automation")
-        wakeLock.acquire((630_000 - run.generationMs).coerceAtLeast(1000))
+        wakeLock.acquire((AUTOMATION_RUN_LIMIT_MS + 30_000L - run.generationMs).coerceAtLeast(1000))
         var state = RunState.FAILED
         var detail = "模型未能完成本次任务，请查看聊天错误"
         try {
-            val result = kotlinx.coroutines.withTimeout((600_000 - run.generationMs).coerceAtLeast(1)) {
+            val result = kotlinx.coroutines.withTimeout((AUTOMATION_RUN_LIMIT_MS - run.generationMs).coerceAtLeast(1)) {
                 if (run.definition.hasFlow) return@withTimeout runFlow(session, run) { detail = it }
                 val selected = if (run.definition.procedure != null) run else {
                     val turn = performTurn(session, regenerateNodeId)
@@ -936,7 +938,7 @@ class ChatService(
             if (state != RunState.FAILED) detail = ""
             return result
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            detail = "累计生成时间超过 10 分钟"
+            detail = "累计执行时间超过 $AUTOMATION_RUN_LIMIT_MINUTES 分钟"
             addError(IllegalStateException(detail), session.id)
             return TurnResult.Failed
         } catch (e: CancellationException) {
@@ -964,7 +966,7 @@ class ChatService(
     }
 
     private fun TaskDefinition.runInstruction(): String {
-        val current = procedure ?: return prompt
+        val current = procedure ?: return prompt.ifBlank { name }
         return "$prompt\n\n${current.execution.label} · ${current.name}（仅执行这一项）"
     }
 
@@ -998,20 +1000,40 @@ class ChatService(
                 }
                 is TaskNode.Output -> {
                     val id = current.flowMessageId(node.id, "output")
-                    session.update { conversation ->
-                        val messages = conversation.currentMessages
-                        if (messages.any { it.id == id }) return@update conversation
-                        val text = previousActionId?.let {
-                            flowToolOutput(messages, current.flowMessageId(it), node.field, node.toolName, node.toolOccurrence)
-                        } ?: if (node.field.isBlank()) {
-                            "「${node.name}」未取得 ${node.sourceLabel} 的文本输出。"
-                        } else {
-                            "「${node.name}」未取得 ${node.sourceLabel} 的字段 ${node.field.trim()}。"
-                        }
-                        val output = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text(text)), id = id)
-                        conversation.copy(messageNodes = conversation.messageNodes + output.toMessageNode())
+                    val text = previousActionId?.let {
+                        flowToolOutput(session.state.value.currentMessages, current.flowMessageId(it), node.field, node.toolName, node.toolOccurrence)
+                    } ?: if (node.field.isBlank()) {
+                        "「${node.name}」未取得 ${node.sourceLabel} 的文本输出。"
+                    } else {
+                        "「${node.name}」未取得 ${node.sourceLabel} 的字段 ${node.field.trim()}。"
                     }
-                    session.flush()
+                    publishFlowMessage(session, id, text)
+                    node.nextNodeId
+                }
+                is TaskNode.Trigger -> {
+                    val id = current.flowMessageId(node.id, "trigger")
+                    if (current.definition.isTriggeredRun) {
+                        publishFlowMessage(session, id, "已跳过「${node.taskName}」：被触发的任务不能继续触发其他任务。")
+                    } else {
+                        val repository = checkNotNull(automationRepository)
+                        val target = checkNotNull(repository.task(node.taskId)) {
+                            "「${node.taskName}」已删除，请重新选择要触发的定时任务"
+                        }
+                        val queued = checkNotNull(repository.queue(
+                            target.id,
+                            target.revision,
+                            requestId = id.toString(),
+                            triggeredByRunId = current.id,
+                            triggerNodeId = node.id,
+                        ))
+                        repository.kick()
+                        val status = if (queued.state == RunState.SKIPPED) {
+                            "已跳过「${target.definition.name}」：${queued.detail}。"
+                        } else {
+                            "已将「${target.definition.name}」加入执行队列。"
+                        }
+                        publishFlowMessage(session, id, status)
+                    }
                     node.nextNodeId
                 }
                 is TaskNode.Action -> {
@@ -1034,6 +1056,15 @@ class ChatService(
             if (next == null) return TurnResult.Finished(AgentFinishReason.Completed)
             current = checkNotNull(automationRepository).advanceFlow(current, next, previousActionId)
         }
+    }
+
+    private suspend fun publishFlowMessage(session: ConversationSession, id: Uuid, text: String) {
+        session.update { conversation ->
+            if (conversation.currentMessages.any { it.id == id }) return@update conversation
+            val message = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text(text)), id = id)
+            conversation.copy(messageNodes = conversation.messageNodes + message.toMessageNode())
+        }
+        session.flush()
     }
 
     private suspend fun runProcedures(

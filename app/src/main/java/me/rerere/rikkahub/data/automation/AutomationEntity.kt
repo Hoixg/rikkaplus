@@ -81,17 +81,36 @@ data class AutomationRun(
     val detail: String = "",
 ) {
     internal fun allowedTriggerTaskIds(currentTask: AutomationTask?): Set<String> {
-        if (currentTask == null || currentTask.id != taskId || currentTask.assistantId != definition.assistantId) return emptySet()
+        if (definition.isTriggeredRun || currentTask == null || currentTask.id != taskId ||
+            currentTask.assistantId != definition.assistantId
+        ) return emptySet()
         return definition.allowedTriggerTaskIds.intersect(currentTask.definition.allowedTriggerTaskIds) - taskId
     }
 
-    internal fun definitionForTriggeredTask(target: AutomationTask, currentTask: AutomationTask?): TaskDefinition {
+    internal fun definitionForTriggeredTask(
+        target: AutomationTask,
+        currentTask: AutomationTask?,
+        triggerNodeId: String? = null,
+    ): TaskDefinition {
         require(state == RunState.RUNNING) { "当前定时任务已结束或暂停" }
+        require(!definition.isTriggeredRun) { "被触发的任务不能继续触发其他任务" }
         require(target.assistantId == definition.assistantId) { "只能执行当前助手的其他定时任务" }
-        require(target.id in allowedTriggerTaskIds(currentTask)) { "用户未选择允许执行这项定时任务" }
-        return target.definition.copy(allowedTriggerTaskIds = emptySet())
+        require(target.id != taskId) { "定时任务不能触发自身" }
+        val allowed = if (triggerNodeId == null) {
+            target.id in allowedTriggerTaskIds(currentTask)
+        } else {
+            currentTask?.id == taskId && currentTask.assistantId == definition.assistantId &&
+                definition.flowNodeId == triggerNodeId &&
+                definition.selectsTriggerTarget(triggerNodeId, target.id) &&
+                currentTask.definition.selectsTriggerTarget(triggerNodeId, target.id)
+        }
+        require(allowed) { "用户未选择允许执行这项定时任务" }
+        return target.definition.copy(allowedTriggerTaskIds = emptySet(), isTriggeredRun = true)
     }
 }
+
+private fun TaskDefinition.selectsTriggerTarget(nodeId: String, targetId: String): Boolean =
+    flow?.nodes?.filterIsInstance<TaskNode.Trigger>()?.any { it.id == nodeId && it.taskId == targetId } == true
 
 object AutomationConverters {
     @TypeConverter fun encodeDefinition(value: TaskDefinition): String = JsonInstant.encodeToString(value)

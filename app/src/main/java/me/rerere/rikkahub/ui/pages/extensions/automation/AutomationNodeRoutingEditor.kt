@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
+import me.rerere.rikkahub.data.automation.AutomationTask
 import me.rerere.rikkahub.data.automation.TaskBranchRule
 import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.data.automation.TaskRuleKind
@@ -50,6 +51,7 @@ internal fun AutomationNodeRoutingEditor(
     inserting: Boolean,
     converting: Boolean,
     earlierTools: List<String>,
+    triggerTasks: List<AutomationTask>,
     nameTaken: (String) -> Boolean,
     onDismiss: () -> Unit,
     onConfirm: (TaskNode) -> Unit,
@@ -71,6 +73,7 @@ internal fun AutomationNodeRoutingEditor(
     }.orEmpty()
     val valid = when (val current = draft) {
         is TaskNode.Action -> true
+        is TaskNode.Trigger -> triggerTasks.any { it.id == current.taskId }
         is TaskNode.Output -> current.name.isNotBlank() && !nameTaken(current.name) && current.field.isResultFieldPath() &&
             (!customTool || current.toolName.isNotBlank()) && (occurrence.isBlank() || occurrenceNumber != null)
         is TaskNode.Branch -> current.name.isNotBlank() && !nameTaken(current.name) &&
@@ -96,6 +99,7 @@ internal fun AutomationNodeRoutingEditor(
     AutomationPromptEditorSheet(
         title = when {
             node is TaskNode.Output -> if (inserting) "添加输出文本" else "编辑输出文本"
+            node is TaskNode.Trigger -> if (inserting) "添加触发任务" else "编辑触发任务"
             inserting -> "添加分流节点"
             node is TaskNode.Branch -> "分流规则"
             else -> "设置下一步"
@@ -106,6 +110,7 @@ internal fun AutomationNodeRoutingEditor(
         onConfirm = {
             onConfirm(when (val current = draft) {
                 is TaskNode.Action -> current
+                is TaskNode.Trigger -> current
                 is TaskNode.Branch -> current.copy(name = current.name.trim())
                 is TaskNode.Output -> current.copy(
                     name = current.name.trim(),
@@ -126,6 +131,23 @@ internal fun AutomationNodeRoutingEditor(
                 Text(current.promptName, style = MaterialTheme.typography.titleSmallEmphasized)
                 NodeDropdown("下一步", current.nextNodeId, destinations) {
                     draft = current.copy(nextNodeId = it)
+                }
+            }
+            is TaskNode.Trigger -> {
+                if (triggerTasks.isEmpty()) {
+                    Text("当前助手没有其他可选的定时任务。", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    NodeDropdown(
+                        label = "目标任务",
+                        selected = current.taskId,
+                        choices = triggerTasks.map { it.id to it.definition.name },
+                        placeholder = if (current.taskId.isBlank()) "请选择" else "任务已不可用",
+                    ) { id ->
+                        draft = current.copy(taskId = id, taskName = triggerTasks.first { it.id == id }.definition.name)
+                    }
+                    NodeDropdown("下一步", current.nextNodeId, destinations) {
+                        draft = current.copy(nextNodeId = it)
+                    }
                 }
             }
             is TaskNode.Output -> {
@@ -321,10 +343,11 @@ private fun <T> NodeDropdown(
     label: String,
     selected: T,
     choices: List<Pair<T, String>>,
+    placeholder: String = "",
     onSelect: (T) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val title = choices.firstOrNull { it.first == selected }?.second.orEmpty()
+    val title = choices.firstOrNull { it.first == selected }?.second ?: placeholder
     Box(Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text("$label · $title", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

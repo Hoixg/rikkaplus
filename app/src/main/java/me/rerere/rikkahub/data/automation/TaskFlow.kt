@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.uuid.Uuid
 
 @Serializable
 data class TaskFlow(val nodes: List<TaskNode> = emptyList())
@@ -42,6 +43,15 @@ sealed interface TaskNode {
         val toolName: String = "",
         val toolOccurrence: Int? = null,
     ) : TaskNode
+
+    @Serializable
+    @SerialName("trigger")
+    data class Trigger(
+        override val id: String,
+        val taskId: String = "",
+        val taskName: String = "",
+        val nextNodeId: String? = null,
+    ) : TaskNode
 }
 
 @Serializable
@@ -65,12 +75,14 @@ internal val TaskNode.title: String
         is TaskNode.Action -> promptName
         is TaskNode.Branch -> name
         is TaskNode.Output -> name
+        is TaskNode.Trigger -> taskName.takeIf { it.isNotBlank() }?.let { "触发任务 · $it" } ?: "触发任务"
     }
 
 internal val TaskNode.linearNextNodeId: String?
     get() = when (this) {
         is TaskNode.Action -> nextNodeId
         is TaskNode.Output -> nextNodeId
+        is TaskNode.Trigger -> nextNodeId
         is TaskNode.Branch -> null
     }
 
@@ -126,6 +138,10 @@ internal fun TaskFlow.validate(prompts: List<TaskExecutionPrompt>) {
             is TaskNode.Action -> checkDestination(node.nextNodeId)
             is TaskNode.Output -> {
                 node.validate()
+                checkDestination(node.nextNodeId)
+            }
+            is TaskNode.Trigger -> {
+                require(Uuid.parseOrNull(node.taskId) != null) { "请选择要触发的定时任务" }
                 checkDestination(node.nextNodeId)
             }
             is TaskNode.Branch -> {

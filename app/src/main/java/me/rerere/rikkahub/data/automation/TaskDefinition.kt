@@ -173,9 +173,12 @@ data class TaskDefinition(
     val flow: TaskFlow? = null,
     val flowNodeId: String? = null,
     val flowPreviousActionId: String? = null,
+    val isTriggeredRun: Boolean = false,
 ) {
     val procedure get() = procedureIndex?.let { executionPrompts[it] }
-    val directOnly get() = executionPrompts.isNotEmpty() && executionPrompts.all { it.execution == PromptMode.DIRECT }
+    private val hasTriggerNode get() = flow?.nodes?.any { it is TaskNode.Trigger } == true
+    val directOnly get() = (executionPrompts.isNotEmpty() || hasTriggerNode) &&
+        executionPrompts.all { it.execution == PromptMode.DIRECT }
 
     val hasFlow get() = flow?.nodes?.isNotEmpty() == true
     val needsPromptChoice get() = !hasFlow && executionPrompts.size > 1 && !directOnly
@@ -218,6 +221,7 @@ data class TaskDefinition(
         flow = flow ?: previous?.flow,
         flowNodeId = null,
         flowPreviousActionId = null,
+        isTriggeredRun = false,
         executionPrompts = executionPrompts.map { entry ->
             val old = previous?.executionPrompts?.find { it.matchesName(entry.name) && it.prompt == entry.prompt }
             old?.copy(name = entry.name) ?: TaskExecutionPrompt(entry.name, entry.prompt)
@@ -238,12 +242,12 @@ data class TaskDefinition(
 
     internal fun validateContent() {
         require(name.isNotBlank()) { "请输入任务名称" }
-        require((mode == TaskMode.REGENERATE && executionPrompts.isEmpty()) || prompt.isNotBlank()) {
+        require((executionPrompts.isEmpty() && (mode == TaskMode.REGENERATE || hasTriggerNode)) || prompt.isNotBlank()) {
             "请填写任务说明"
         }
         executionPrompts.validateExecutionPrompts()
         if (hasFlow) {
-            require(executionPrompts.isNotEmpty()) { "请至少添加一个执行节点" }
+            require(executionPrompts.isNotEmpty() || hasTriggerNode) { "请至少添加一个执行节点或触发任务节点" }
             checkNotNull(flow).validate(executionPrompts)
         }
     }

@@ -102,6 +102,9 @@ Keep the standalone AI Translator removed during upstream merges, including its 
 launcher shortcut, navigation and dedicated resources. Use the shared translation service for chat messages and
 retain the history table for databases created before the standalone page was removed.
 
+Keep the standalone Image Generation page, its entries and its dedicated provider operations removed during upstream merges.
+Use Media Creation for image and video creation.
+
 ## Backup and restore
 
 Keep local ZIP, WebDAV and S3 backup/restore. Backup content uses a shared group of full-width switch rows for

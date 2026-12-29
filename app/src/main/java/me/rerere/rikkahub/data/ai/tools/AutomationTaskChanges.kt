@@ -85,6 +85,7 @@ private fun TaskDefinition.fields(enabled: Boolean, modelLabel: (String) -> Stri
                     appendLine(node.field.trim().ifBlank { "完整工具结果" })
                     append("下一步 → ${destination(node.nextNodeId)}")
                 })
+                is TaskNode.Trigger -> put(title, "下一步 → ${destination(node.nextNodeId)}")
                 is TaskNode.Branch -> put("分流节点 · $title", buildString {
                     node.rules.forEach { rule ->
                         appendLine("${rule.kind.label} · ${rule.conditionLabel} → ${destination(rule.targetNodeId)}")

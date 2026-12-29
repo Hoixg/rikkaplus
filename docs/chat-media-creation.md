@@ -43,8 +43,7 @@
 
 ## 与媒体创作的连接
 
-- 只使用 `Settings.mediaGenerationProviders` 中的模型，沿用 `setting.capabilities(kind)` 的适配器能力。
-  不使用旧的 `imageGenerationModelId`，不另建供应商或模型默认值。
+- 使用 `Settings.mediaGenerationProviders` 中配置的模型，沿用 `setting.capabilities(kind)` 的适配器能力。
 - 图像与视频分别提供可用模型及参数目录。未实现的媒体类型不会出现在目录里；不支持的字段、重复首尾帧、
   首尾帧与参考素材混用等请求在审批前报错，不静默丢弃素材或参数。具体参数取值仍由供应商模型校验。
 - 视频使用首尾帧 / 参考素材时，沿用现有媒体服务的素材上传配置；图像接口支持本地素材时直接传本地文件。

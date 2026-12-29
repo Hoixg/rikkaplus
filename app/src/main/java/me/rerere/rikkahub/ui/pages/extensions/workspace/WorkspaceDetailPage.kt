@@ -42,6 +42,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -226,18 +228,37 @@ fun WorkspaceDetailPage(id: String, openFiles: Boolean = false) {
                 },
                 navigationIcon = { BackButton() },
                 actions = {
-                    if (onFilesTab && state.area == WorkspaceStorageArea.FILES) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                vm.clearEntryCreationResult()
-                                showCreateFileDialog = true
-                            },
-                            enabled = state.workspace != null && !state.creatingEntry,
-                        ) {
-                            Icon(HugeIcons.FileAdd, contentDescription = "新建文件")
-                        }
-                    }
                     if (onFilesTab) {
+                        var showCreateMenu by remember(state.area, state.path) { mutableStateOf(false) }
+                        Box {
+                            FilledTonalIconButton(
+                                onClick = { showCreateMenu = true },
+                                enabled = state.workspace != null && !state.creatingEntry,
+                            ) {
+                                Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.workspace_detail_create_entry))
+                            }
+                            DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
+                                if (state.area == WorkspaceStorageArea.FILES) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.skill_detail_page_new_file)) },
+                                        leadingIcon = { Icon(HugeIcons.FileAdd, null) },
+                                        onClick = {
+                                            showCreateMenu = false
+                                            vm.clearEntryCreationResult()
+                                            showCreateFileDialog = true
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_page_create_folder)) },
+                                    leadingIcon = { Icon(HugeIcons.FolderAdd, null) },
+                                    onClick = {
+                                        showCreateMenu = false
+                                        showCreateFolderDialog = true
+                                    },
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { filePicker.launch(arrayOf("*/*")) },
                             enabled = !state.importing,
@@ -310,7 +331,6 @@ fun WorkspaceDetailPage(id: String, openFiles: Boolean = false) {
                         isActive = onFilesTab,
                         onSelectArea = vm::selectArea,
                         onGoUp = vm::goUp,
-                        onCreateFolder = { showCreateFolderDialog = true },
                         onResolveImage = { entry, area -> vm.resolveImageFile(entry, area) },
                         onOpen = { entry ->
                             when {
@@ -923,7 +943,6 @@ private fun WorkspaceFilesPage(
     isActive: Boolean,
     onSelectArea: (WorkspaceStorageArea) -> Unit,
     onGoUp: () -> Unit,
-    onCreateFolder: () -> Unit,
     onResolveImage: suspend (WorkspaceFileEntry, WorkspaceStorageArea) -> File?,
     onOpen: (WorkspaceFileEntry) -> Unit,
     onDelete: (WorkspaceFileEntry) -> Unit,
@@ -972,7 +991,6 @@ private fun WorkspaceFilesPage(
                         path = state.path,
                         canGoUp = state.path.isNotBlank(),
                         onGoUp = onGoUp,
-                        onCreateFolder = onCreateFolder,
                     )
                     // 刷新时保留现有列表, 只在顶部提示正在加载
                     if (showLoading && state.entries.isNotEmpty()) {
@@ -1134,7 +1152,6 @@ private fun WorkspacePathBar(
     path: String,
     canGoUp: Boolean,
     onGoUp: () -> Unit,
-    onCreateFolder: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1162,12 +1179,6 @@ private fun WorkspacePathBar(
                 // 路径太长时省略开头，当前所在的目录始终看得到
                 overflow = TextOverflow.StartEllipsis,
             )
-            FilledTonalIconButton(onClick = onCreateFolder) {
-                Icon(
-                    HugeIcons.FolderAdd,
-                    contentDescription = stringResource(R.string.chat_page_create_folder),
-                )
-            }
         }
     }
 }

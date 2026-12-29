@@ -14,6 +14,7 @@ import me.rerere.rikkahub.data.automation.RecordedCall
 import me.rerere.rikkahub.data.automation.ScheduleKind
 import me.rerere.rikkahub.data.automation.TaskDefinition
 import me.rerere.rikkahub.data.automation.TaskExecutionPrompt
+import me.rerere.rikkahub.data.automation.TaskFlow
 import me.rerere.rikkahub.data.automation.TaskMode
 import me.rerere.rikkahub.data.automation.TaskNode
 import me.rerere.rikkahub.data.automation.selectDestination
@@ -21,6 +22,7 @@ import me.rerere.rikkahub.data.automation.TaskSchedule
 import me.rerere.rikkahub.utils.JsonInstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,6 +67,17 @@ class AutomationToolEditingTest {
     @Test fun `renaming or replacing a prompt preserves every omitted field`() {
         assertEquals(definition.copy(name = "日报"), edit("""{"definition":{"name":"日报"}}"""))
         assertEquals(definition.copy(prompt = "新要求"), edit("""{"definition":{"prompt":"新要求"}}"""))
+    }
+
+    @Test fun `editing a flow cannot add or retarget task triggers`() {
+        val node = TaskNode.Trigger("trigger", taskId, "补跑")
+        val linked = definition.copy(flow = TaskFlow(listOf(node)))
+        fun updateFlow(next: TaskNode.Trigger, current: TaskDefinition): TaskDefinition = edit(
+            """{"definition":{"flow":${JsonInstant.encodeToString(TaskFlow(listOf(next)))}}}""", current,
+        )
+        assertEquals(linked, updateFlow(node, linked))
+        assertThrows(IllegalArgumentException::class.java) { updateFlow(node, definition) }
+        assertThrows(IllegalArgumentException::class.java) { updateFlow(node.copy(taskId = assistantId), linked) }
     }
 
     @Test fun `a run sees names and reads one body from its frozen definition`() {

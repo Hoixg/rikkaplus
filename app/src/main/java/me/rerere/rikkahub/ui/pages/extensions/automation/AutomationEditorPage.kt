@@ -248,6 +248,7 @@ fun AutomationEditorPage(taskId: String?) {
                                 definition = current,
                                 taskId = id,
                                 startNewFlow = taskId == null,
+                                triggerTasks = triggerChoices,
                                 onChange = ::change,
                             )
                         }
@@ -312,13 +313,15 @@ fun AutomationEditorPage(taskId: String?) {
                             }
                         }
                         item {
-                            CardGroup(title = { Text("触发与通知") }) {
-                                val selected = triggerChoices.filter { it.id in current.allowedTriggerTaskIds }
-                                automationChoiceItem("可执行的定时任务", when (selected.size) {
-                                    0 -> "添加已有任务"
-                                    1 -> selected.first().definition.name
-                                    else -> "已选 ${selected.size} 项"
-                                }) { picker = TaskPicker.TRIGGER_TASKS }
+                            CardGroup(title = { Text("通知") }) {
+                                if (current.allowedTriggerTaskIds.isNotEmpty()) {
+                                    val selected = triggerChoices.filter { it.id in current.allowedTriggerTaskIds }
+                                    automationChoiceItem("AI 可触发的任务（旧设置）", when (selected.size) {
+                                        0 -> "任务已不可用"
+                                        1 -> selected.first().definition.name
+                                        else -> "已选 ${selected.size} 项"
+                                    }) { picker = TaskPicker.TRIGGER_TASKS }
+                                }
                                 switchItem(current.notify, { change(current.copy(notify = it)) }) { Text("执行结果通知") }
                             }
                         }

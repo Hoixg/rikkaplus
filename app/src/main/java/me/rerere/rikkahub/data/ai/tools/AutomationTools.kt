@@ -387,11 +387,13 @@ private fun automationFlowSchema(): JsonObject {
                     put("properties", buildJsonObject {
                         put("type", buildJsonObject {
                             put("type", "string")
-                            put("enum", buildJsonArray { add("action"); add("branch"); add("output") })
+                            put("enum", buildJsonArray { add("action"); add("branch"); add("output"); add("trigger") })
                         })
                         put("id", string("Unique node ID. Keep the ID when editing an existing node."))
                         put("promptName", string("Action only. Exact name of an executionPrompts entry."))
-                        put("nextNodeId", string("Action or output. Next node ID. Null or omitted ends the task.", nullable = true))
+                        put("nextNodeId", string("Action, output or trigger. Next node ID. Null or omitted ends the task.", nullable = true))
+                        put("taskId", string("Trigger only. Preserve the target task ID of the existing node. Only the user can add a trigger or change its target in the task editor."))
+                        put("taskName", string("Trigger only. Preserve the saved target task name."))
                         put("name", string("Branch or output display name. Defaults to 输出文本 for output."))
                         put("field", string("Output only. Optional dotted JSON path, such as stdout. Omit for all tool text."))
                         put("toolName", string("Output only. Exact name of a tool from the last executed action. Defaults to the last tool."))
@@ -480,6 +482,7 @@ internal fun automationDefinitionForQuery(definition: TaskDefinition, scheduled:
         flow = if (scheduled) null else definition.flow,
         flowNodeId = null,
         flowPreviousActionId = null,
+        isTriggeredRun = false,
     ))
 
 private fun requireAutomationTask(task: AutomationTask?, assistantId: String, revision: String?): AutomationTask {
@@ -575,7 +578,7 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
     }
     val saved = current?.let { JsonInstant.encodeToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
     val merged = saved.toMutableMap().apply {
-        putAll(changes - setOf("allowedTriggerTaskIds", "flowNodeId", "flowPreviousActionId"))
+        putAll(changes - setOf("allowedTriggerTaskIds", "flowNodeId", "flowPreviousActionId", "isTriggeredRun"))
         (changes["schedule"] as? JsonObject)?.let { schedule ->
             put("schedule", JsonObject((saved["schedule"] as? JsonObject).orEmpty().toMutableMap().apply {
                 putAll(schedule)
@@ -585,6 +588,11 @@ internal fun resolveAutomationDefinition(args: JsonObject, current: TaskDefiniti
         }
     }
     val definition = JsonInstant.decodeFromJsonElement<TaskDefinition>(JsonObject(merged)).copy(assistantId = assistantId)
+    val savedTriggers = current?.flow?.nodes.orEmpty().filterIsInstance<TaskNode.Trigger>().associateBy { it.id }
+    require(definition.flow?.nodes.orEmpty().filterIsInstance<TaskNode.Trigger>().all { node ->
+        val previous = savedTriggers[node.id]
+        previous?.taskId == node.taskId && previous.taskName == node.taskName
+    }) { "添加触发任务节点或修改目标任务需在定时任务编辑页操作" }
     val edits = args["prompt_edits"]?.jsonArray ?: listOf(args).filter {
         "old_text" in it || "new_text" in it || "replace_all" in it
     }

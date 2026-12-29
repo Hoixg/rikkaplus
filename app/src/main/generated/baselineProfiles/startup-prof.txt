@@ -48485,7 +48485,6 @@ Lme/rerere/rikkahub/Screen$Debug;
 Lme/rerere/rikkahub/Screen$Extensions;
 Lme/rerere/rikkahub/Screen$Favorite;
 Lme/rerere/rikkahub/Screen$History;
-Lme/rerere/rikkahub/Screen$ImageGen;
 Lme/rerere/rikkahub/Screen$Log;
 Lme/rerere/rikkahub/Screen$MediaCreation;
 Lme/rerere/rikkahub/Screen$MediaCreationSessions;
@@ -49383,7 +49382,6 @@ SPLme/rerere/rikkahub/data/datastore/Settings;->getEnableSuggestion()Z
 SPLme/rerere/rikkahub/data/datastore/Settings;->getFastModelId()Lkotlin/uuid/Uuid;
 SPLme/rerere/rikkahub/data/datastore/Settings;->getFastModelReasoningLevel()Lme/rerere/ai/core/ReasoningLevel;
 SPLme/rerere/rikkahub/data/datastore/Settings;->getFavoriteModels()Ljava/util/List;
-SPLme/rerere/rikkahub/data/datastore/Settings;->getImageGenerationModelId()Lkotlin/uuid/Uuid;
 SPLme/rerere/rikkahub/data/datastore/Settings;->getInit()Z
 SPLme/rerere/rikkahub/data/datastore/Settings;->getLorebooks()Ljava/util/List;
 SPLme/rerere/rikkahub/data/datastore/Settings;->getMcpServers()Ljava/util/List;
@@ -50178,7 +50176,6 @@ SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getENABLE_SUGGESTION
 SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getFAST_MODEL$cp()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getFAST_MODEL_REASONING_LEVEL$cp()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getFAVORITE_MODELS$cp()Landroidx/datastore/preferences/core/Preferences$Key;
-SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getIMAGE_GENERATION_MODEL$cp()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getLAUNCH_COUNT$cp()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getLOREBOOKS$cp()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore;->access$getMCP_SERVERS$cp()Landroidx/datastore/preferences/core/Preferences$Key;
@@ -50246,7 +50243,6 @@ SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getENABLE_SUGGEST
 SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getFAST_MODEL()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getFAST_MODEL_REASONING_LEVEL()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getFAVORITE_MODELS()Landroidx/datastore/preferences/core/Preferences$Key;
-SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getIMAGE_GENERATION_MODEL()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getLAUNCH_COUNT()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getLOREBOOKS()Landroidx/datastore/preferences/core/Preferences$Key;
 SPLme/rerere/rikkahub/data/datastore/SettingsStore$Companion;->getMCP_SERVERS()Landroidx/datastore/preferences/core/Preferences$Key;
@@ -50640,13 +50636,6 @@ Lme/rerere/rikkahub/data/db/dao/FolderDAO_Impl$Companion;
 SPLme/rerere/rikkahub/data/db/dao/FolderDAO_Impl$Companion;-><init>()V
 SPLme/rerere/rikkahub/data/db/dao/FolderDAO_Impl$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 SPLme/rerere/rikkahub/data/db/dao/FolderDAO_Impl$Companion;->getRequiredConverters()Ljava/util/List;
-Lme/rerere/rikkahub/data/db/dao/GenMediaDAO;
-Lme/rerere/rikkahub/data/db/dao/GenMediaDAO_Impl;
-SPLme/rerere/rikkahub/data/db/dao/GenMediaDAO_Impl;-><clinit>()V
-Lme/rerere/rikkahub/data/db/dao/GenMediaDAO_Impl$Companion;
-SPLme/rerere/rikkahub/data/db/dao/GenMediaDAO_Impl$Companion;-><init>()V
-SPLme/rerere/rikkahub/data/db/dao/GenMediaDAO_Impl$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-SPLme/rerere/rikkahub/data/db/dao/GenMediaDAO_Impl$Companion;->getRequiredConverters()Ljava/util/List;
 Lme/rerere/rikkahub/data/db/dao/ManagedFileDAO;
 Lme/rerere/rikkahub/data/db/dao/ManagedFileDAO_Impl;
 SPLme/rerere/rikkahub/data/db/dao/ManagedFileDAO_Impl;-><clinit>()V
@@ -51438,7 +51427,6 @@ SPLme/rerere/rikkahub/data/repository/FolderRepository$getFoldersOfAssistant$$in
 SPLme/rerere/rikkahub/data/repository/FolderRepository$getFoldersOfAssistant$$inlined$map$1$2;->emit(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 Lme/rerere/rikkahub/data/repository/FolderRepository$getFoldersOfAssistant$$inlined$map$1$2$1;
 SPLme/rerere/rikkahub/data/repository/FolderRepository$getFoldersOfAssistant$$inlined$map$1$2$1;-><init>(Lme/rerere/rikkahub/data/repository/FolderRepository$getFoldersOfAssistant$$inlined$map$1$2;Lkotlin/coroutines/Continuation;)V
-Lme/rerere/rikkahub/data/repository/GenMediaRepository;
 Lme/rerere/rikkahub/data/repository/LightConversationEntity;
 SPLme/rerere/rikkahub/data/repository/LightConversationEntity;-><clinit>()V
 SPLme/rerere/rikkahub/data/repository/LightConversationEntity;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJJLjava/lang/String;)V
@@ -54926,7 +54914,6 @@ Lme/rerere/rikkahub/ui/pages/extensions/workspace/WorkspaceTerminalSessionManage
 Lme/rerere/rikkahub/ui/pages/extensions/workspace/WorkspaceVM;
 Lme/rerere/rikkahub/ui/pages/favorite/FavoriteVM;
 Lme/rerere/rikkahub/ui/pages/history/HistoryVM;
-Lme/rerere/rikkahub/ui/pages/imggen/ImgGenVM;
 Lme/rerere/rikkahub/ui/pages/mediacreation/MediaCreationSessionsVM;
 Lme/rerere/rikkahub/ui/pages/mediacreation/MediaCreationVM;
 Lme/rerere/rikkahub/ui/pages/memory/MemoryFileVM;

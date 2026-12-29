@@ -45,6 +45,7 @@ import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.FileEdit
 import me.rerere.hugeicons.stroke.GitBranch
 import me.rerere.hugeicons.stroke.Play
+import me.rerere.hugeicons.stroke.CalendarClock
 import me.rerere.hugeicons.stroke.Text
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.automation.PromptMode
@@ -147,7 +148,7 @@ internal fun AutomationDefinitionDetails(definition: TaskDefinition, settings: S
     }
 }
 
-internal enum class PromptPanel { ADD, CONTENT, STEPS, DELETE, ROUTE, INSERT_ACTION, INSERT_BRANCH, INSERT_OUTPUT }
+internal enum class PromptPanel { ADD, CONTENT, STEPS, DELETE, ROUTE, INSERT_ACTION, INSERT_BRANCH, INSERT_OUTPUT, INSERT_TRIGGER }
 
 internal fun TaskDefinition.visibleNodes(): List<TaskNode> = flow?.nodes ?: executionPrompts.map { prompt ->
     TaskNode.Action(id = prompt.name, promptName = prompt.name)
@@ -167,13 +168,11 @@ internal fun AutomationTaskFlow(
     if (hasFlow) nodes.firstOrNull()?.let { connected += it.id }
     nodes.forEach { node ->
         if (node.id !in connected) return@forEach
-        when (node) {
-            is TaskNode.Action -> node.nextNodeId?.let { connected += it }
-            is TaskNode.Output -> node.nextNodeId?.let { connected += it }
-            is TaskNode.Branch -> {
-                node.fallbackNodeId?.let { connected += it }
-                node.rules.mapNotNullTo(connected) { it.targetNodeId }
-            }
+        if (node is TaskNode.Branch) {
+            node.fallbackNodeId?.let { connected += it }
+            node.rules.mapNotNullTo(connected) { it.targetNodeId }
+        } else {
+            node.linearNextNodeId?.let { connected += it }
         }
     }
     Column {
@@ -234,7 +233,14 @@ internal fun AutomationTaskFlow(
                         ExecutionNodeCard(entry, index, destination, unlinked, onOpen)
                     }
                     is TaskNode.Branch -> BranchNodeCard(node, index, titles, unlinked, onOpen)
-                    is TaskNode.Output -> OutputNodeCard(node, index, titles[node.nextNodeId] ?: "结束任务", unlinked, onOpen)
+                    is TaskNode.Output -> LinearNodeCard(
+                        node.name, if (node.field.isBlank()) node.sourceLabel else "${node.sourceLabel} · ${node.field}",
+                        HugeIcons.Text, "编辑输出文本", index, titles[node.nextNodeId] ?: "结束任务", unlinked, onOpen,
+                    )
+                    is TaskNode.Trigger -> LinearNodeCard(
+                        node.taskName.ifBlank { "触发任务" }, "触发任务", HugeIcons.CalendarClock, "编辑触发任务",
+                        index, titles[node.nextNodeId] ?: "结束任务", unlinked, onOpen,
+                    )
                 }
             }
         }
@@ -315,8 +321,11 @@ private fun ExecutionNodeCard(
 }
 
 @Composable
-private fun OutputNodeCard(
-    node: TaskNode.Output,
+private fun LinearNodeCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    editLabel: String,
     index: Int,
     destination: String,
     unlinked: Boolean,
@@ -326,12 +335,12 @@ private fun OutputNodeCard(
     Surface(shape = MaterialTheme.shapes.large, color = CustomColors.listItemColors.containerColor) {
         Column {
             NodeCardHeader(
-                title = node.name,
-                subtitle = if (node.field.isBlank()) node.sourceLabel else "${node.sourceLabel} · ${node.field}",
+                title = title,
+                subtitle = subtitle,
                 unlinked = unlinked,
                 branch = false,
-                icon = HugeIcons.Text,
-                modifier = if (edit == null) Modifier else Modifier.clickable(onClickLabel = "编辑输出文本", onClick = edit),
+                icon = icon,
+                modifier = if (edit == null) Modifier else Modifier.clickable(onClickLabel = editLabel, onClick = edit),
                 trailing = { onOpen?.let { NodeActions(index, it, canSetNext = false) } },
             )
             LinearRouteRow(destination, edit)
