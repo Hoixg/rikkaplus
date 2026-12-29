@@ -69,7 +69,7 @@ object AutomationToolUI : ToolUIRenderer {
     @Composable
     override fun title(context: ToolUIContext): String {
         val data = remember(context) { AutomationToolPresentation(context) }
-        val title = if (data.compactOperation && context.tool.isExecuted && data.error == null) {
+        val title = if (data.savedChange || data.compactOperation && context.tool.isExecuted && data.error == null) {
             data.status ?: data.title
         } else {
             data.title
@@ -79,7 +79,8 @@ object AutomationToolUI : ToolUIRenderer {
 
     override fun hasSummary(context: ToolUIContext): Boolean {
         val data = AutomationToolPresentation(context)
-        return data.showSummary && (!data.compactOperation || data.changes != null || data.stepPreview.isNotEmpty() || data.error != null)
+        return data.showSummary && (data.savedChange || data.isTaskChange && context.tool.isPending ||
+            !data.compactOperation || data.changes != null || data.stepPreview.isNotEmpty() || data.error != null)
     }
 
     @Composable
@@ -90,7 +91,7 @@ object AutomationToolUI : ToolUIRenderer {
             return
         }
         Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            data.status?.let {
+            data.status?.takeUnless { data.savedChange && data.task != null }?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium,
                     color = if (data.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }

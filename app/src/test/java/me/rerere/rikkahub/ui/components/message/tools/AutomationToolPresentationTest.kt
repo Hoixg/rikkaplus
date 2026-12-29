@@ -101,6 +101,28 @@ class AutomationToolPresentationTest {
         assertTrue(applied.compactOperation)
     }
 
+    @Test fun `confirmed task changes collapse and retain their saved summary`() {
+        for (action in listOf("create", "update", "save")) {
+            val fields = definitionFields()
+            val pending = AutomationToolPresentation(context(action, approval = ToolApprovalState.Pending(), fields = fields))
+            val approved = AutomationToolPresentation(context(action, approval = ToolApprovalState.Approved, fields = fields))
+            val result = buildJsonObject { put("enabled", true) }
+            val saved = AutomationToolPresentation(context(action, result, ToolApprovalState.Approved, fields = fields))
+            val failed = AutomationToolPresentation(context(
+                action, buildJsonObject { put("error", "保存失败") }, ToolApprovalState.Approved, fields = fields,
+            ))
+
+            assertFalse(pending.collapseAfterConfirmation)
+            assertTrue(approved.collapseAfterConfirmation)
+            assertFalse(approved.savedChange)
+            assertTrue(saved.savedChange)
+            assertTrue(saved.showSummary)
+            assertEquals(definition.name, saved.task?.name)
+            assertNull(saved.changes)
+            assertFalse(failed.collapseAfterConfirmation)
+        }
+    }
+
     @Test fun `successful save keeps the approved definition and uses the actual resulting enabled state`() {
         val data =
             AutomationToolPresentation(context(

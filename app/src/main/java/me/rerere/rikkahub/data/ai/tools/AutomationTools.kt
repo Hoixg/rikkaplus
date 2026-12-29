@@ -94,6 +94,8 @@ suspend fun createAutomationTools(
     val scheduledTargets = scheduledRun?.let { repository.allowedTriggerTaskIds(it) }
     val triggerNode = scheduledRun?.definition?.activeAiTrigger
     val promptScope = scheduledRun?.definition?.takeIf { it.executionPrompts.isNotEmpty() }
+    val runInstructions = scheduledRun?.definition?.takeIf { triggerNode != null || promptScope != null }
+        ?.let(::automationPromptInstructions)
     val actions = automationActionsFor(
         scheduledTargets, promptScope != null, promptScope?.canSelectRecording == true && onRecordingSelected != null,
         canTriggerCurrentNode = triggerNode != null,
@@ -260,7 +262,7 @@ suspend fun createAutomationTools(
                 "When writing detailed task content, use definition.prompt for the brief goal and prompt selection, and executionPrompts for the steps and rules. " +
                 "Creating schedules requires an explicit future/recurring-work request. $executionScope " +
                 "Never retry a denied task operation without new human instructions." +
-                promptScope?.let { "\n" + automationPromptInstructions(it) }.orEmpty()
+                runInstructions?.let { "\n$it" }.orEmpty()
         },
         needsApproval = {
             automationNeedsApproval(it.jsonObject.text("action").orEmpty(), store.settingsFlow.value.automationApprovalExemptions)
@@ -499,16 +501,20 @@ internal fun automationPromptInstructions(definition: TaskDefinition): String = 
         } else if (outputRules.isNotEmpty()) {
             appendLine("The next branch compares the entire node result. Return the corresponding number or text as the final result.")
         }
-    } else {
+    } else if (definition.activeAiTrigger == null) {
         appendLine("Use the task overview to decide what this run needs. Finish when the task's completion condition is met.")
     }
-    if (definition.hasFlow || definition.mode == TaskMode.REGENERATE || definition.procedure?.execution == PromptMode.REVIEW) {
+    if (definition.prompt.isNotBlank() &&
+        (definition.hasFlow || definition.mode == TaskMode.REGENERATE || definition.procedure?.execution == PromptMode.REVIEW)
+    ) {
         appendLine("Task overview:")
         appendLine(definition.prompt)
     }
-    val names = JsonArray(definition.executionPrompts.map { JsonPrimitive(it.name) })
-    appendLine("Available execution prompts: $names")
-    appendLine("Use scheduled_task action=read_prompt with the exact prompt_name to read a prompt when needed.")
+    if (definition.executionPrompts.isNotEmpty()) {
+        val names = JsonArray(definition.executionPrompts.map { JsonPrimitive(it.name) })
+        appendLine("Available execution prompts: $names")
+        appendLine("Use scheduled_task action=read_prompt with the exact prompt_name to read a prompt when needed.")
+    }
     if (definition.canSelectRecording) {
         val recordings = definition.executionPrompts.filter { it.execution != PromptMode.AI }
         appendLine("Saved procedures (name to mode): ${JsonObject(recordings.associate { it.name to JsonPrimitive(it.execution.name) })}")

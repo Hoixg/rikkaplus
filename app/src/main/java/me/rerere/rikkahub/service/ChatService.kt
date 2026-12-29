@@ -498,6 +498,7 @@ class ChatService(
                     if (definition.mode == TaskMode.FOLLOW_UP) definition.validateTarget(session.state.value)
                     if (definition.mode != TaskMode.REGENERATE) session.update { current ->
                         val prepared = definition.prepareConversation(current)
+                        if (definition.activeAiTrigger != null) return@update prepared
                         prepared.copy(messageNodes = prepared.messageNodes + UIMessage(role = MessageRole.USER,
                             parts = listOf(UIMessagePart.Text(definition.runInstruction())).replaceUserRegexes(assistant)).toMessageNode())
                     }
@@ -1025,16 +1026,9 @@ class ChatService(
                             publishFlowMessage(session, id, status)
                         }
                         else -> {
-                            val marker = current.flowMessageId(node.id)
-                            if (session.state.value.currentMessages.none { it.id == marker }) {
-                                val request = buildString {
-                                    append("判断本次是否需要触发「${node.taskName}」。")
-                                    current.definition.prompt.takeIf { it.isNotBlank() }?.let { append("\n\n任务说明\n$it") }
-                                    node.condition.takeIf { it.isNotBlank() }?.let { append("\n\n触发条件\n$it") }
-                                }
-                                val message = UIMessage.user(request).copy(id = marker)
-                                session.update { it.copy(messageNodes = it.messageNodes + message.toMessageNode()) }
-                            }
+                            appendFlowNodePrompt(
+                                session, current.flowMessageId(node.id), "触发任务 · ${node.taskName}", node.condition,
+                            )
                             val result = performTurn(session)
                             if (result !is TurnResult.Finished || result.reason != AgentFinishReason.Completed) return result
                         }
@@ -1042,16 +1036,11 @@ class ChatService(
                     node.nextNodeId
                 }
                 is TaskNode.Action -> {
-                    val marker = current.flowMessageId(node.id)
-                    if (session.state.value.currentMessages.none { it.id == marker }) {
-                        val entry = checkNotNull(current.definition.procedure)
-                        val request = buildString {
-                            append("执行节点 · ${entry.name}")
-                            if (entry.execution == PromptMode.AI) append("\n\n${entry.prompt}")
-                        }
-                        val message = UIMessage.user(request).copy(id = marker)
-                        session.update { it.copy(messageNodes = it.messageNodes + message.toMessageNode()) }
-                    }
+                    val entry = checkNotNull(current.definition.procedure)
+                    appendFlowNodePrompt(
+                        session, current.flowMessageId(node.id), "执行节点 · ${entry.name}",
+                        entry.prompt.takeIf { entry.execution == PromptMode.AI },
+                    )
                     val result = runProcedure(session, current, onFailure)
                     if (result !is TurnResult.Finished || result.reason != AgentFinishReason.Completed) return result
                     previousActionId = node.id
@@ -1060,6 +1049,20 @@ class ChatService(
             }
             if (next == null) return TurnResult.Finished(AgentFinishReason.Completed)
             current = checkNotNull(automationRepository).advanceFlow(current, next, previousActionId)
+        }
+    }
+
+    private suspend fun appendFlowNodePrompt(
+        session: ConversationSession,
+        id: Uuid,
+        title: String,
+        instructions: String?,
+    ) {
+        session.update { conversation ->
+            if (conversation.currentMessages.any { it.id == id }) return@update conversation
+            val text = listOfNotNull(title, instructions?.takeIf { it.isNotBlank() }).joinToString("\n\n")
+            val message = UIMessage.user(text).copy(id = id)
+            conversation.copy(messageNodes = conversation.messageNodes + message.toMessageNode())
         }
     }
 

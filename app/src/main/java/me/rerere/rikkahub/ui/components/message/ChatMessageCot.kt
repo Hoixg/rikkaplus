@@ -38,6 +38,7 @@ import me.rerere.rikkahub.data.ai.tools.local.MEDIA_TASK_READ_TOOL
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIRegistry
+import me.rerere.rikkahub.ui.components.message.tools.isScheduledTaskChange
 import me.rerere.rikkahub.ui.modifier.shimmer
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.utils.extractThinkingTitle
@@ -242,8 +243,9 @@ sealed interface MessagePartBlock {
  * 连续的 Reasoning、客户端 Tool、ServerTool 和 Notice 会被分组到一个 ThinkingBlock 中
  * 成功执行的 chart_display 原地替换为 ChartBlock (会切断所在的 ThinkingBlock);
  * 生成中或失败的调用仍作为普通 ToolStep 展示
+ * 聊天页可单独保留任务保存步骤，避免审批结束后被整组折叠。
  */
-fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
+fun List<UIMessagePart>.groupMessageParts(keepTaskChangesVisible: Boolean = false): List<MessagePartBlock> {
     val result = mutableListOf<MessagePartBlock>()
     var currentThinkingSteps = mutableListOf<ThinkingStep>()
     // Repeated polls observe the same live record. Keep every call, but show its card only at the latest step.
@@ -268,6 +270,9 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
                 if (part.isSuccessfulChartDisplay()) {
                     flushThinkingSteps()
                     result.add(MessagePartBlock.ChartBlock(part, index))
+                } else if (keepTaskChangesVisible && part.isScheduledTaskChange()) {
+                    flushThinkingSteps()
+                    result.add(MessagePartBlock.ThinkingBlock(listOf(ThinkingStep.ToolStep(part))))
                 } else {
                     val showSummary = mediaRecordIds[index]?.let { lastMediaSummaryIndices[it] == index } ?: true
                     currentThinkingSteps.add(ThinkingStep.ToolStep(part, showSummary))

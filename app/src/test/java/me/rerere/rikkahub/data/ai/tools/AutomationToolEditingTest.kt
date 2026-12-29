@@ -83,6 +83,15 @@ class AutomationToolEditingTest {
         assertThrows(IllegalArgumentException::class.java) { updateFlow(node.copy(condition = "always"), linked) }
     }
 
+    @Test fun `a standalone AI trigger receives the task overview without execution prompt guidance`() {
+        val node = TaskNode.Trigger(
+            id = "retry", taskId = taskId, taskName = "补跑",
+            execution = TriggerMode.AI, condition = "巡检失败时执行",
+        )
+        val snapshot = definition.copy(flow = TaskFlow(listOf(node))).forRun()
+        assertEquals("Task overview:\n${snapshot.prompt}", automationPromptInstructions(snapshot).trimEnd())
+    }
+
     @Test fun `a run sees names and reads one body from its frozen definition`() {
         val saved = definition.copy(executionPrompts = listOf(
             TaskExecutionPrompt("检查", "只查看当天结果"),

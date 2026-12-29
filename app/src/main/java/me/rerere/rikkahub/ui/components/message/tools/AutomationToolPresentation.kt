@@ -7,6 +7,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.longOrNull
 import me.rerere.ai.ui.ToolApprovalState
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_LIST_STEPS
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_READ_PROMPT
 import me.rerere.rikkahub.data.ai.tools.AUTOMATION_RUN_PROMPT
@@ -26,16 +27,26 @@ internal data class AutomationTaskPreview(
 
 internal data class AutomationRunPreview(val state: String, val time: Long?, val detail: String?, val conversationId: String?)
 
+private val taskChangeActions = setOf("create", "update", "save")
+
+internal fun UIMessagePart.Tool.isScheduledTaskChange(): Boolean =
+    toolName == AutomationToolUI.toolName && inputAsJson().getStringContent("action") in taskChangeActions
+
 /** Read the operation's persisted arguments/results only, never a mutable task from the repository. */
 internal class AutomationToolPresentation(context: ToolUIContext) {
     private val args = context.arguments as? JsonObject
     private val result = context.content as? JsonObject
     val action = args.getStringContent("action").orEmpty()
+    val isTaskChange = action in taskChangeActions
     val error = result.getStringContent("error")
     val executionPromptBody = result.getStringContent("prompt").takeIf { action == AUTOMATION_READ_PROMPT }
     private val draft = context.tool.output.firstNotNullOfOrNull { it.metadata?.get("automation_draft") as? JsonObject }
     val isDraft = action == "set_enabled" || result.bool("draft") == true ||
         (draft != null && action in setOf("create", "update"))
+    val collapseAfterConfirmation = isTaskChange && !isDraft && error == null &&
+        context.tool.approvalState !is ToolApprovalState.Denied &&
+        (context.tool.isExecuted || context.tool.approvalState == ToolApprovalState.Approved)
+    val savedChange = collapseAfterConfirmation && context.tool.isExecuted
     private val needsChangePreview = action == "update" && context.tool.isPending
     val changes = (args?.get("task_changes") as? JsonArray)?.takeIf { needsChangePreview }?.let {
         runCatching { JsonInstant.decodeFromJsonElement<List<AutomationTaskChange>>(it) }.getOrNull()
@@ -43,6 +54,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
     val task = when (action) {
         "create", "update", "save" -> if (isDraft) preview(draft ?: result)
         else preview(JsonObject(args.orEmpty() + result.orEmpty().filterKeys { it == "enabled" || it == "next_run_at" }))
+            ?: preview(result)
         "set_enabled" -> preview(draft ?: result)
         "get" -> preview(result)
         else -> preview(args?.get("task_preview") as? JsonObject, includeState = false)
@@ -117,7 +129,7 @@ internal class AutomationToolPresentation(context: ToolUIContext) {
         else -> null
     }
     val showSummary = context.tool.approvalState !is ToolApprovalState.Denied &&
-        (error != null || task != null && (!isDraft || action == "get") ||
+        (error != null || savedChange || task != null && (!isDraft || action == "get") ||
             context.tool.isExecuted && action in setOf("list", "history", AUTOMATION_TRIGGER_NODE))
 
     private fun preview(source: JsonObject?, includeState: Boolean = true): AutomationTaskPreview? {

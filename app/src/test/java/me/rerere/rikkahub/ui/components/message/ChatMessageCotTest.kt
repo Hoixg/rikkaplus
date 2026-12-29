@@ -96,6 +96,25 @@ class ChatMessageCotTest {
     }
 
     @Test
+    fun `task approvals keep a visible step when completed between other tools`() {
+        val lookup = UIMessagePart.Tool("lookup", "scheduled_task", """{"action":"list"}""")
+        val pending = UIMessagePart.Tool(
+            "edit", "scheduled_task", """{"action":"update"}""", approvalState = ToolApprovalState.Pending(),
+        )
+        val confirmed = pending.copy(
+            approvalState = ToolApprovalState.Approved,
+            output = listOf(UIMessagePart.Text("""{"name":"每日检查"}""")),
+        )
+        for (change in listOf(pending, confirmed, confirmed.copy(input = """{"action":"create"}"""))) {
+            val blocks = listOf(lookup, change, lookup.copy(toolCallId = "after"))
+                .groupMessageParts(keepTaskChangesVisible = true)
+            assertEquals(3, blocks.size)
+            assertEquals(MessagePartBlock.ThinkingBlock(listOf(ThinkingStep.ToolStep(change))), blocks[1])
+        }
+        assertEquals(1, listOf(lookup, confirmed).groupMessageParts().size)
+    }
+
+    @Test
     fun `approval and denial remain visible and do not take over a successful card`() {
         val pending = mediaTool("pending-stop", name = MEDIA_TASK_CANCEL_TOOL).copy(
             output = emptyList(),

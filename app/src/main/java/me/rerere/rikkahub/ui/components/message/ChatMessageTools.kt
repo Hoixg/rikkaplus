@@ -65,6 +65,8 @@ import me.rerere.rikkahub.data.ai.mcp.toolDisplayName
 import me.rerere.rikkahub.data.ai.tools.local.ASK_USER_TOOL_NAME
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.ai.McpServerIcon
+import me.rerere.rikkahub.ui.components.message.tools.AutomationToolPresentation
+import me.rerere.rikkahub.ui.components.message.tools.AutomationToolUI
 import me.rerere.rikkahub.ui.components.message.tools.DefaultToolPreview
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.BrowserToolUI
@@ -196,8 +198,15 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
 
     var showResult by remember { mutableStateOf(false) }
     var showDenyDialog by remember { mutableStateOf(false) }
-    // 文本样式的步骤内容默认收起
-    var expanded by remember { mutableStateOf(style == ChainOfThoughtStyle.CARD) }
+    val taskChange = if (renderer === AutomationToolUI) {
+        remember(context) { AutomationToolPresentation(context) }
+    } else {
+        null
+    }
+    val collapseAfterConfirmation = taskChange?.collapseAfterConfirmation == true
+    var expanded by remember(collapseAfterConfirmation) {
+        mutableStateOf(!collapseAfterConfirmation && style == ChainOfThoughtStyle.CARD)
+    }
     val isPending = tool.isPending
     val isDenied = tool.approvalState is ToolApprovalState.Denied
     val isAutoApproved = tool.approvalState is ToolApprovalState.AutoApproved
@@ -315,7 +324,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
         } else {
             null
         },
-        onClick = { showResult = true },
+        onClick = if (taskChange?.savedChange == true && hasSummary) null else { { showResult = true } },
         content = if (hasExtraContent) {
             {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
