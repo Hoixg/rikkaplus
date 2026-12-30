@@ -6,6 +6,7 @@ import java.io.OutputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 
@@ -136,7 +137,9 @@ class WorkspaceManager(
 
     fun rootfsShell(root: String): String = rootfsShell(linuxDir(root))
 
-    fun deleteWorkspace(root: String): Boolean = changeEnvironment(root) { workspaceDir(root).deleteRecursively() }
+    fun deleteWorkspace(root: String): Boolean = changeEnvironment(root) {
+        workspaceDir(root).deleteRecursivelyNoFollow()
+    }
 
     fun listFiles(
         root: String,
@@ -391,23 +394,37 @@ class WorkspaceManager(
     }
 
     fun cleanupAllTempDirs() = changeEnvironment {
-        val roots = baseDir.listFiles()?.filter { it.isDirectory } ?: emptyList()
+        val roots = baseDir.listFiles()?.filter { Files.isDirectory(it.toPath(), LinkOption.NOFOLLOW_LINKS) }.orEmpty()
         for (dir in roots) {
             val root = dir.name
             if (!root.matches(ROOT_NAME_REGEX) || root == ".environment") continue
             // PRoot temp files
             changeEnvironment(root) {
-                tempDir(root).let { if (it.exists()) it.deleteRecursively() }
+                deleteTempDir(tempDir(root))
                 if (root in independentRoots) {
-                    installationTempDir(root).let { if (it.exists()) it.deleteRecursively() }
-                    File(linuxDir(root), "tmp").let { if (it.exists()) it.deleteRecursively() }
-                    File(linuxDir(root), "var/tmp").let { if (it.exists()) it.deleteRecursively() }
+                    deleteTempDir(installationTempDir(root))
+                    cleanupRootfsTempDirs(linuxDir(root))
                 }
             }
         }
-        environmentTempDir.let { if (it.exists()) it.deleteRecursively() }
-        File(sharedLinuxDir, "tmp").let { if (it.exists()) it.deleteRecursively() }
-        File(sharedLinuxDir, "var/tmp").let { if (it.exists()) it.deleteRecursively() }
+        if (Files.isDirectory(environmentDir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            deleteTempDir(environmentTempDir)
+            cleanupRootfsTempDirs(sharedLinuxDir)
+        }
+    }
+
+    private fun cleanupRootfsTempDirs(linuxDir: File) {
+        if (!Files.isDirectory(linuxDir.toPath(), LinkOption.NOFOLLOW_LINKS)) return
+        deleteTempDir(File(linuxDir, "tmp"))
+        val varDir = File(linuxDir, "var")
+        if (Files.isDirectory(varDir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            deleteTempDir(File(varDir, "tmp"))
+        }
+    }
+
+    /** 只清理真实目录: 临时目录本身是软链时 (如 /var/tmp -> /tmp) 保留链接, 不碰它指向的内容 */
+    private fun deleteTempDir(dir: File) {
+        if (Files.isDirectory(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) dir.deleteRecursivelyNoFollow()
     }
 
     companion object {

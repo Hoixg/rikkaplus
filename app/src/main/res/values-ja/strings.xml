@@ -1885,7 +1885,7 @@
   <string name="workspace_sandbox_auto_pause_on_desc">ファイルは保持され、次回使用時にサンドボックスが再開されます。プロバイダーによっては、一時停止中のストレージに対して課金されます</string>
   <string name="workspace_sandbox_auto_pause_off_desc">アイドル時にサンドボックスがすべてのファイルとともに削除されます</string>
   <string name="workspace_sandbox_status">ステータス</string>
-  <string name="workspace_sandbox_status_none">まだ作成されていません。AIが初めて使用したときに作成されます</string>
+  <string name="workspace_sandbox_status_none">まだ作成されていません。初めて使用したときに作成されます</string>
   <string name="workspace_sandbox_status_running">実行中、課金対象</string>
   <string name="workspace_sandbox_custom_hint">E2B API と互換性のある任意のサービス</string>
   <string name="workspace_sandbox_api_url">API URL</string>
@@ -1942,4 +1942,11 @@
   <string name="chat_message_tool_auto_approved">高速モデルによる自動承認</string>
   <string name="chat_message_tool_review_reason">自動審査：%1$s</string>
   <string name="auto_approval_arguments_too_long">引数が長すぎるため自動審査できません</string>
+  <string name="chat_page_fork_from_checkpoint">最後の圧縮から開始</string>
+  <string name="chat_page_fork_from_checkpoint_desc">最新の要約とそれ以降のメッセージのみを含めます</string>
+  <string name="chat_page_fork_full">会話全体</string>
+  <string name="chat_page_fork_full_desc">圧縮前のメッセージも含めます（モデルには送信されません）</string>
+  <string name="chat_message_quote">引用</string>
+  <string name="chat_input_remove_quote">引用を削除</string>
+  <string name="chat_message_quote_paragraph">段落を引用</string>
 </resources>

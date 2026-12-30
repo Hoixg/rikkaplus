@@ -141,6 +141,8 @@ class WorkspaceDetailVM(
     }
 
     init {
+        // 终端页也用这个 VM 但不会调用 onResume, 工作区信息必须在这里加载
+        loadWorkspace()
         viewModelScope.launch {
             val startsOnAccess = repository.getById(id)?.capabilities()?.startsOnAccess ?: return@launch
             if (!startsOnAccess) refresh()
@@ -167,6 +169,7 @@ class WorkspaceDetailVM(
 
     fun resetSandbox() = updateSandbox {
         repository.resetSandbox(id)
+        state.value.workspace?.let { terminalSessionManager.closeWorkspace(it.root) }
         _state.update { it.copy(path = "", entries = emptyList(), error = null) }
         filesRequested = false
     }

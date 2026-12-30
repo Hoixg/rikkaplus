@@ -175,8 +175,8 @@ schedule editing and history presentation separate.
 - **workspace**: Per-workspace project files with a shared local Linux environment by default and an independent environment option at creation; SSH workspaces use their remote environment.
 - **terminal**: Terminal emulator core taken from termux-app's `terminal-emulator` (package `com.termux.terminal`, kept
   binary compatible with the `terminal-view` aar). `TerminalSession` runs over a `TerminalTransport`: local PRoot
-  terminals use `LocalPtyTransport`, SSH workspaces use the app's `SshTerminalTransport`. Origin and local changes are
-  listed in terminal/README.md.
+  terminals use `LocalPtyTransport`, SSH and cloud sandbox workspaces use the app's `RemoteTerminalTransport`. Origin and local
+  changes are listed in terminal/README.md.
 
 ## Concepts
 

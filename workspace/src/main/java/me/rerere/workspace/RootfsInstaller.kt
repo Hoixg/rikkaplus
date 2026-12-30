@@ -36,14 +36,14 @@ class RootfsInstaller(
         val linuxDir = manager.linuxDir(root)
 
         try {
-            stagingDir.deleteRecursively()
+            stagingDir.deleteRecursivelyNoFollow()
             stagingDir.mkdirs()
             download(url, archive, onProgress)
             extractTar(archive, stagingDir, format, onProgress)
             require(WorkspaceManager.isUsableRootfs(stagingDir)) { "Rootfs does not contain /bin/sh" }
             patcher.patch(stagingDir)
             val previous = manager.previousLinuxDir(root)
-            check(!previous.exists() || previous.deleteRecursively()) { "Cannot retire previous Linux environment" }
+            check(previous.deleteRecursivelyNoFollow()) { "Cannot retire previous Linux environment" }
             val hadPrevious = linuxDir.exists()
             if (hadPrevious) check(linuxDir.renameTo(previous)) { "Cannot retire current Linux environment" }
             try {
@@ -52,11 +52,11 @@ class RootfsInstaller(
                 if (hadPrevious) check(previous.renameTo(linuxDir)) { "Cannot recover previous Linux environment" }
                 throw error
             }
-            previous.deleteRecursively()
+            previous.deleteRecursivelyNoFollow()
             onProgress(RootfsInstallProgress(stage = RootfsInstallStage.INSTALLED))
         } finally {
             archive.delete()
-            stagingDir.deleteRecursively()
+            stagingDir.deleteRecursivelyNoFollow()
         }
     }
 

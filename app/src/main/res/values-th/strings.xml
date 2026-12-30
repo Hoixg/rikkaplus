@@ -1899,7 +1899,7 @@
   <string name="workspace_sandbox_auto_pause_on_desc">ไฟล์จะยังคงอยู่ และแซนด์บ็อกซ์จะกลับมาทำงานต่อในการใช้งานครั้งถัดไป ผู้ให้บริการบางรายคิดค่าบริการพื้นที่จัดเก็บข้อมูลขณะหยุดชั่วคราว</string>
   <string name="workspace_sandbox_auto_pause_off_desc">แซนด์บ็อกซ์จะถูกลบเมื่อไม่ได้ใช้งาน พร้อมกับไฟล์ทั้งหมด</string>
   <string name="workspace_sandbox_status">สถานะ</string>
-  <string name="workspace_sandbox_status_none">ยังไม่ได้สร้าง จะถูกสร้างเมื่อ AI ใช้งานเป็นครั้งแรก</string>
+  <string name="workspace_sandbox_status_none">ยังไม่ได้สร้าง จะถูกสร้างเมื่อใช้งานเป็นครั้งแรก</string>
   <string name="workspace_sandbox_status_running">กำลังทำงานและคิดค่าบริการ</string>
   <string name="workspace_sandbox_status_paused">หยุดชั่วคราว จะกลับมาทำงานต่อในการใช้งานครั้งถัดไป</string>
   <string name="workspace_sandbox_status_lost">ไม่มีอยู่แล้ว จะมีการสร้างใหม่ในการใช้งานครั้งถัดไป</string>
@@ -1942,4 +1942,11 @@
   <string name="chat_message_tool_auto_approved">อนุมัติอัตโนมัติโดยโมเดลแบบเร็ว</string>
   <string name="chat_message_tool_review_reason">ตรวจสอบอัตโนมัติ: %1$s</string>
   <string name="auto_approval_arguments_too_long">อาร์กิวเมนต์ยาวเกินกว่าจะตรวจสอบอัตโนมัติได้</string>
+  <string name="chat_page_fork_from_checkpoint">เริ่มจากการบีบอัดครั้งล่าสุด</string>
+  <string name="chat_page_fork_from_checkpoint_desc">รวมเฉพาะบทสรุปล่าสุดและข้อความหลังจากนั้นเท่านั้น</string>
+  <string name="chat_page_fork_full">บทสนทนาทั้งหมด</string>
+  <string name="chat_page_fork_full_desc">รวมข้อความจากก่อนการบีบอัด ข้อความเหล่านั้นจะไม่ถูกส่งไปยังโมเดล</string>
+  <string name="chat_message_quote">อ้างอิง</string>
+  <string name="chat_input_remove_quote">นำข้อความอ้างอิงออก</string>
+  <string name="chat_message_quote_paragraph">อ้างอิงย่อหน้า</string>
 </resources>

@@ -40,6 +40,7 @@ import me.rerere.rikkahub.utils.CrashHandler
 import me.rerere.rikkahub.utils.DatabaseUtil
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.workspace.WorkspaceManager
+import me.rerere.workspace.deleteRecursivelyNoFollow
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
@@ -192,7 +193,7 @@ class RikkaHubApp : Application() {
         get<AppScope>().launch(Dispatchers.IO) {
             val dir = appTempFolder
             if (dir.exists()) {
-                dir.deleteRecursively()
+                dir.deleteRecursivelyNoFollow()
             }
         }
     }
@@ -202,7 +203,7 @@ class RikkaHubApp : Application() {
             runCatching {
                 val dir = File(filesDir, FileFolders.TOOL_OUTPUTS)
                 if (dir.exists()) {
-                    dir.deleteRecursively()
+                    dir.deleteRecursivelyNoFollow()
                 }
             }
         }

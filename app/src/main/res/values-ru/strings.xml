@@ -1893,7 +1893,7 @@
   <string name="workspace_sandbox_auto_pause_on_desc">Файлы сохраняются, а песочница возобновляет работу при следующем использовании. Некоторые провайдеры взимают плату за хранение в режиме паузы</string>
   <string name="workspace_sandbox_auto_pause_off_desc">Песочница удаляется при простое вместе со всеми файлами</string>
   <string name="workspace_sandbox_status">Статус</string>
-  <string name="workspace_sandbox_status_none">Еще не создана. Она создается, когда ИИ впервые ее использует</string>
+  <string name="workspace_sandbox_status_none">Еще не создана. Она создается при первом использовании</string>
   <string name="workspace_sandbox_status_running">Работает, тарифицируется</string>
   <string name="workspace_sandbox_delete_anyway">Всё равно удалить</string>
   <string name="workspace_sandbox_not_found">Рабочая область не существует или не является облачной песочницей</string>
@@ -1942,4 +1942,11 @@
   <string name="chat_message_tool_auto_approved">Автоматически одобрено быстрой моделью</string>
   <string name="chat_message_tool_review_reason">Автопроверка: %1$s</string>
   <string name="auto_approval_arguments_too_long">Аргументы слишком длинные для автоматической проверки</string>
+  <string name="chat_page_fork_from_checkpoint">Начать с последнего сжатия</string>
+  <string name="chat_page_fork_from_checkpoint_desc">Включить только последнюю сводку и сообщения после неё</string>
+  <string name="chat_page_fork_full">Полная беседа</string>
+  <string name="chat_page_fork_full_desc">Включить сообщения до сжатия; они не отправляются модели</string>
+  <string name="chat_message_quote">Цитировать</string>
+  <string name="chat_input_remove_quote">Убрать цитату</string>
+  <string name="chat_message_quote_paragraph">Цитировать абзац</string>
 </resources>

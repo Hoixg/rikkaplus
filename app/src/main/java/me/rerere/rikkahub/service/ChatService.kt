@@ -473,7 +473,11 @@ class ChatService(
             session.initialize(load = { loadConversation(id) }, create = {
                 check(definition.mode != TaskMode.FOLLOW_UP) { "目标聊天已删除" }
                 if (definition.mode == TaskMode.REGENERATE) {
-                    checkNotNull(source!!.fork(Uuid.parse(checkNotNull(definition.userMessageId)), emptySet(), ::copyChatFile))
+                    checkNotNull(source!!.fork(
+                        Uuid.parse(checkNotNull(definition.userMessageId)),
+                        emptySet(),
+                        copyFile = ::copyChatFile,
+                    ))
                         .copy(id = id, title = definition.name)
                 } else Conversation.ofId(id, assistant.id, newConversation = true)
                     .updateCurrentMessages(assistant.presetMessages).copy(title = definition.name)
@@ -2018,13 +2022,15 @@ class ChatService(
         }
     }
 
+    /** [fromLastCheckpoint] 为 true 时不带最近一次压缩之前的消息，见 [fork] */
     suspend fun forkConversationAtMessage(
         conversationId: Uuid,
-        messageId: Uuid
+        messageId: Uuid,
+        fromLastCheckpoint: Boolean = false,
     ): Conversation {
         val source = withLoadedSession(conversationId) { it.state.value }
         val existingTitles = conversationRepo.getTitlesOfAssistant(source.assistantId)
-        val fork = source.fork(messageId, existingTitles, copyFile = ::copyChatFile)
+        val fork = source.fork(messageId, existingTitles, fromLastCheckpoint, copyFile = ::copyChatFile)
             ?: throw ChatItemNotFoundException("Message not found")
         // 新会话直接落库，打开时再从数据库加载
         val forkConversation = conversationStore.prepareWrite()(fork)
