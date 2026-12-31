@@ -125,6 +125,12 @@ class AutomationRepository(
         }
     }
 
+    internal suspend fun runNow(task: AutomationTask): AutomationRun {
+        val run = checkNotNull(queue(task.id, task.revision))
+        kick()
+        return run
+    }
+
     suspend fun queue(
         id: String,
         revision: String,

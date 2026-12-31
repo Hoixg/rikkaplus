@@ -266,13 +266,15 @@ data class TaskDefinition(
             conversation
         }
 
+    internal fun continuesConversation(conversation: Conversation): Boolean =
+        mode == TaskMode.FOLLOW_UP && matchesTarget(conversation)
+
+    private fun matchesTarget(conversation: Conversation): Boolean =
+        conversation.id.toString() == conversationId && conversation.assistantId.toString() == assistantId
+
     fun validateTarget(target: Conversation?) {
         if (mode == TaskMode.NEW_CHAT) return
-        require(
-            target != null && target.id.toString() == conversationId && target.assistantId.toString() == assistantId
-        ) {
-            "目标聊天已删除或不属于所选助手"
-        }
+        require(target != null && matchesTarget(target)) { "目标聊天已删除或不属于所选助手" }
         if (mode == TaskMode.REGENERATE) {
             require(target.currentMessages.any {
                 it.role == MessageRole.USER && it.id.toString() == userMessageId

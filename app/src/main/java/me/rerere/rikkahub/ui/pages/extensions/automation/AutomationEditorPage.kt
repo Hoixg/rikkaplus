@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,20 +77,18 @@ import me.rerere.rikkahub.ui.components.ai.AssistantPickerSheet
 import me.rerere.rikkahub.ui.components.ai.ModelListSheet
 import me.rerere.rikkahub.ui.components.ai.rememberModelListState
 import me.rerere.rikkahub.ui.components.automation.automationChoiceItem
-import me.rerere.rikkahub.ui.components.automation.modeLabel
 import me.rerere.rikkahub.ui.components.automation.taskModelLabel
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
-import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.JsonInstant
 import org.koin.compose.koinInject
 
-private enum class TaskPicker { ASSISTANT, CONVERSATION, MESSAGE, TRIGGER_TASKS }
+internal enum class TaskPicker { ASSISTANT, CONVERSATION, MESSAGE, TRIGGER_TASKS }
 private enum class EditorSection(val label: String) {
     CONTENT("任务内容"), SCHEDULE("时间安排"), EXECUTION("执行设置"),
 }
@@ -132,9 +129,14 @@ fun AutomationEditorPage(taskId: String?) {
     fun change(value: TaskDefinition) { definition = value }
     val current = definition
     var picker by rememberSaveable(taskId) { mutableStateOf<TaskPicker?>(null) }
-    var target by remember { mutableStateOf<Conversation?>(null) }
+    var loadedTarget by remember { mutableStateOf<Conversation?>(null) }
     LaunchedEffect(current?.conversationId) {
-        target = current?.conversationId?.let { conversations.getConversationById(Uuid.parse(it)) }
+        loadedTarget = current?.conversationId?.let { conversations.getConversationById(Uuid.parse(it)) }
+    }
+    val target = current?.let { task ->
+        loadedTarget?.takeIf {
+            it.id.toString() == task.conversationId && it.assistantId.toString() == task.assistantId
+        }
     }
     val targetList by remember(current?.assistantId) {
         conversations.getConversationsOfAssistant(Uuid.parse(current?.assistantId ?: settings.assistantId.toString()))
@@ -253,78 +255,46 @@ fun AutomationEditorPage(taskId: String?) {
                             )
                         }
                     }
-                    EditorSection.SCHEDULE -> item {
-                        AutomationScheduleEditor(current.schedule, interval, onIntervalChange = { value ->
-                            interval = value
-                            value.toIntOrNull()?.let { change(current.copy(schedule = current.schedule.copy(intervalMinutes = it))) }
-                        }, onChange = { change(current.copy(schedule = it)) })
-                        if (taskId == null && !enabled) TextButton(onClick = { nav.navigate(Screen.SettingBackground) }) {
-                            Text("授权精确闹钟后可启用自动执行")
+                    EditorSection.SCHEDULE -> {
+                        item {
+                            AutomationScheduleEditor(
+                                current.schedule,
+                                interval,
+                                onIntervalChange = { value ->
+                                    interval = value
+                                    value.toIntOrNull()?.let {
+                                        change(current.copy(schedule = current.schedule.copy(intervalMinutes = it)))
+                                    }
+                                },
+                                onChange = { change(current.copy(schedule = it)) },
+                            )
+                        }
+                        if (taskId == null && !enabled) item {
+                            TextButton(onClick = { nav.navigate(Screen.SettingBackground) }) {
+                                Text("授权精确闹钟后可启用自动执行")
+                            }
                         }
                     }
-                    EditorSection.EXECUTION -> {
-                        item {
-                            CardGroup(title = { Text("执行方式") }) {
-                                formItem {
-                                    ConnectedChoiceButtons(
-                                        options = TaskMode.entries,
-                                        selected = current.mode,
-                                        onSelect = { mode ->
-                                            if (mode != current.mode) change(current.copy(
-                                                mode = mode,
-                                                conversationId = null,
-                                                userMessageId = null,
-                                                resetContextBeforeRun = false,
-                                            ))
-                                        },
-                                    ) { mode, selected -> ConnectedChoiceLabel(modeLabel(mode), selected) }
-                                    Text(
-                                        when (current.mode) {
-                                            TaskMode.NEW_CHAT -> "每次新建聊天，结果独立保存。"
-                                            TaskMode.FOLLOW_UP -> "聊天空闲后发送，用户消息优先。"
-                                            TaskMode.REGENERATE -> "复制所选消息及上下文，另建聊天生成。"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                automationChoiceItem("助手", assistant?.name?.ifBlank { "默认助手" } ?: "选择助手") {
-                                    picker = TaskPicker.ASSISTANT
-                                }
-                                if (current.mode != TaskMode.NEW_CHAT) automationChoiceItem(
-                                    "目标聊天", target?.title?.ifBlank { "未命名聊天" } ?: "选择聊天",
-                                ) { picker = TaskPicker.CONVERSATION }
-                                if (current.mode == TaskMode.REGENERATE) automationChoiceItem(
-                                    "用户消息", target?.currentMessages?.firstOrNull { it.id.toString() == current.userMessageId }
-                                        ?.toText()?.ifBlank { "附件消息" } ?: "选择消息",
-                                ) { picker = TaskPicker.MESSAGE }
-                                if (!current.directOnly) automationChoiceItem(
-                                    "模型",
-                                    taskModelLabel(current, settings, target?.let { settings.getChatModelOf(it) }),
-                                    onClear = if (current.modelId != null) { { change(current.copy(modelId = null)) } } else null,
-                                    clearDescription = "跟随默认模型",
-                                ) { modelPicker.open() }
-                                if (current.mode == TaskMode.FOLLOW_UP) switchItem(
-                                    checked = current.resetContextBeforeRun,
-                                    onCheckedChange = { change(current.copy(resetContextBeforeRun = it)) },
-                                    headlineContent = { Text("每次清空上下文和记录") },
-                                    supportingContent = { Text("执行前清除目标聊天的旧消息、分支和压缩摘要。") },
-                                )
+                    EditorSection.EXECUTION -> item {
+                        val triggerLabel = if (current.allowedTriggerTaskIds.isEmpty()) null else {
+                            val selected = triggerChoices.filter { it.id in current.allowedTriggerTaskIds }
+                            when (selected.size) {
+                                0 -> "任务已不可用"
+                                1 -> selected.first().definition.name
+                                else -> "已选 ${selected.size} 项"
                             }
                         }
-                        item {
-                            CardGroup(title = { Text("通知") }) {
-                                if (current.allowedTriggerTaskIds.isNotEmpty()) {
-                                    val selected = triggerChoices.filter { it.id in current.allowedTriggerTaskIds }
-                                    automationChoiceItem("AI 可触发的任务（旧设置）", when (selected.size) {
-                                        0 -> "任务已不可用"
-                                        1 -> selected.first().definition.name
-                                        else -> "已选 ${selected.size} 项"
-                                    }) { picker = TaskPicker.TRIGGER_TASKS }
-                                }
-                                switchItem(current.notify, { change(current.copy(notify = it)) }) { Text("执行结果通知") }
-                            }
-                        }
+                        AutomationExecutionSettings(
+                            definition = current,
+                            assistantName = assistant?.name?.ifBlank { "默认助手" } ?: "选择助手",
+                            modelLabel = if (current.directOnly) null else
+                                taskModelLabel(current, settings, target?.let { settings.getChatModelOf(it) }),
+                            target = target,
+                            triggerLabel = triggerLabel,
+                            onChange = ::change,
+                            onPick = { picker = it },
+                            onPickModel = { modelPicker.open() },
+                        )
                     }
                 }
             }
@@ -350,17 +320,27 @@ fun AutomationEditorPage(taskId: String?) {
             onConfirm = { change(current.copy(allowedTriggerTaskIds = it)); picker = null },
             onDismiss = { picker = null },
         )
-        if (picker == TaskPicker.CONVERSATION || picker == TaskPicker.MESSAGE) {
-            val choices = if (picker == TaskPicker.CONVERSATION) targetList.map { it.id.toString() to it.title.ifBlank { "未命名聊天" } }
-                else target?.currentMessages.orEmpty().filter { it.role == MessageRole.USER }.map { it.id.toString() to it.toText().ifBlank { "附件消息" } }
-            AlertDialog(onDismissRequest = { picker = null }, title = { Text(if (picker == TaskPicker.CONVERSATION) "选择聊天" else "选择用户消息") },
-                text = { LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                    if (choices.isEmpty()) item { Text("没有可选内容") }
-                    items(choices, key = { it.first }) { (choiceId, label) -> TextButton(onClick = {
-                        change(if (picker == TaskPicker.CONVERSATION) current.copy(conversationId = choiceId, userMessageId = null) else current.copy(userMessageId = choiceId)); picker = null
-                    }) { Text(label, maxLines = 3, overflow = TextOverflow.Ellipsis) } }
-                } }, confirmButton = { TextButton(onClick = { picker = null }) { Text("取消") } })
-        }
+        if (picker == TaskPicker.CONVERSATION) AutomationChoiceSheet(
+            title = "选择聊天",
+            options = targetList.filter { it.assistantId.toString() == current.assistantId }.map {
+                AutomationOption(it.id.toString(), it.title.ifBlank { "未命名聊天" })
+            },
+            selected = current.conversationId,
+            onSelect = { id ->
+                if (id != current.conversationId) change(current.copy(conversationId = id, userMessageId = null))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        if (picker == TaskPicker.MESSAGE) AutomationChoiceSheet(
+            title = "选择用户消息",
+            options = target?.currentMessages.orEmpty().filter { it.role == MessageRole.USER }.map {
+                AutomationOption(it.id.toString(), it.toText().ifBlank { "附件消息" })
+            },
+            selected = current.userMessageId,
+            onSelect = { id -> change(current.copy(userMessageId = id)); picker = null },
+            onDismiss = { picker = null },
+        )
     }
     AutomationError(error) { error = null }
 }

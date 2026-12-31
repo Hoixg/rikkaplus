@@ -124,10 +124,7 @@ fun AutomationPage() {
                     onEdit = { nav.navigate(Screen.AutomationEditor(task.id)) },
                     onEnabledChange = { enabled -> action(task.id) { repository.setEnabled(task.id, enabled, task.revision) } },
                     onRun = { action(task.id) {
-                        if (run != null) chat.cancelAutomation(run.id) else {
-                            repository.queue(task.id, task.revision)
-                            repository.kick()
-                        }
+                        if (run != null) chat.cancelAutomation(run.id) else repository.runNow(task)
                     } },
                     onHistory = { history = task.id },
                     onDelete = { deleting = task },

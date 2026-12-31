@@ -102,11 +102,13 @@ internal fun CardGroupScope.automationChoiceItem(
     value: String?,
     onClear: (() -> Unit)? = null,
     clearDescription: String = "清除$label",
+    leadingIcon: ImageVector? = null,
     onClick: () -> Unit,
 ) = item(
     onClick = onClick,
     headlineContent = { Text(label) },
     supportingContent = value?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+    leadingContent = leadingIcon?.let { { CardGroupIcon(it) } },
     trailingContent = {
         if (onClear != null) {
             IconButton(onClick = onClear) { Icon(HugeIcons.Cancel01, clearDescription, Modifier.size(18.dp)) }

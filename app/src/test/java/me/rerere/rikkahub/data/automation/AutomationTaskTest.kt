@@ -1,11 +1,13 @@
 package me.rerere.rikkahub.data.automation
 
+import me.rerere.rikkahub.data.model.Conversation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.uuid.Uuid
 
 class AutomationTaskTest {
     private val definition = TaskDefinition(
@@ -16,6 +18,18 @@ class AutomationTaskTest {
     )
     private val task =
         AutomationTask("task-id", definition.assistantId, definition, true, "old-revision", 1_801_000, 1000, 1000)
+
+    @Test fun `chat shortcut matches only tasks set to continue the current conversation`() {
+        val conversation = Conversation.ofId(Uuid.random(), Uuid.parse(definition.assistantId))
+        val bound = definition.copy(mode = TaskMode.FOLLOW_UP, conversationId = conversation.id.toString())
+
+        assertTrue(bound.continuesConversation(conversation))
+        assertFalse(bound.copy(conversationId = null).continuesConversation(conversation))
+        assertFalse(bound.continuesConversation(conversation.copy(id = Uuid.random())))
+        assertFalse(bound.continuesConversation(conversation.copy(assistantId = Uuid.random())))
+        assertFalse(bound.copy(mode = TaskMode.NEW_CHAT).continuesConversation(conversation))
+        assertFalse(bound.copy(mode = TaskMode.REGENERATE).continuesConversation(conversation))
+    }
 
     @Test fun `single prompts and named prompts use the existing definition format`() {
         val saved = AutomationConverters.decodeDefinition("""{"prompt":"旧任务说明"}""")

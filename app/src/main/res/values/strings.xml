@@ -1884,6 +1884,8 @@
   <string name="automation_ai_approval_create">Create scheduled tasks</string>
   <string name="automation_ai_approval_update">Edit scheduled tasks</string>
   <string name="automation_ai_approval_run">Run scheduled tasks now</string>
+  <string name="automation_run_queued">Scheduled task queued</string>
+  <string name="automation_run_failed">Could not run the scheduled task</string>
   <string name="automation_ai_approval_delete">Delete scheduled tasks</string>
   <string name="automation_background_settings">Background operation and permissions</string>
   <string name="automation_no_changes">No configuration changes</string>

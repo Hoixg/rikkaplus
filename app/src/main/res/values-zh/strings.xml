@@ -1884,6 +1884,8 @@
   <string name="automation_ai_approval_create">新增定时任务</string>
   <string name="automation_ai_approval_update">修改定时任务</string>
   <string name="automation_ai_approval_run">立即执行定时任务</string>
+  <string name="automation_run_queued">定时任务已加入执行队列</string>
+  <string name="automation_run_failed">无法执行定时任务</string>
   <string name="automation_ai_approval_delete">删除定时任务</string>
   <string name="automation_background_settings">后台运行与权限</string>
   <string name="automation_no_changes">配置没有变化</string>

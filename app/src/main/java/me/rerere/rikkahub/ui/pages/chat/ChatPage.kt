@@ -3,14 +3,18 @@ package me.rerere.rikkahub.ui.pages.chat
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerState
@@ -20,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -53,6 +58,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,20 +68,26 @@ import me.rerere.ui.toast.ToastType
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import me.rerere.hugeicons.stroke.CalendarClock
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.MoreVertical
+import me.rerere.hugeicons.stroke.Play
 import me.rerere.hugeicons.stroke.Share04
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.automation.AutomationRepository
+import me.rerere.rikkahub.data.automation.AutomationTask
+import me.rerere.rikkahub.data.automation.RunState
 import me.rerere.rikkahub.data.datastore.ChatScrollMode
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -785,6 +797,7 @@ private fun TopBar(
                     Icon(HugeIcons.MessageAdd01, stringResource(R.string.chat_page_new_conversation))
                 }
                 ChatPageMenu(
+                    conversation = conversation,
                     enabled = conversation.messageNodes.isNotEmpty(),
                     onShowOverview = onShowOverview,
                     onExport = onExport,
@@ -831,15 +844,54 @@ private fun TopBar(
     }
 }
 
-// 顶栏右侧的会话菜单；空对话没有内容可概览、导出或删除，菜单项全部置灰
+// 顶栏右侧的会话菜单，概览、导出和删除要求已有消息。
 @Composable
 private fun ChatPageMenu(
+    conversation: Conversation,
     enabled: Boolean,
     onShowOverview: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    val repository = koinInject<AutomationRepository>()
+    val tasks by repository.tasks.collectAsStateWithLifecycle(emptyList())
+    val runs by repository.activeRuns.collectAsStateWithLifecycle(emptyList())
+    val boundTasks = remember(tasks, conversation.id, conversation.assistantId) {
+        tasks.filter { it.definition.continuesConversation(conversation) }
+    }
+    val activeStates = remember(runs) { runs.associate { it.taskId to it.state } }
+    val onlyTask = boundTasks.singleOrNull()
+    val onlyTaskState = onlyTask?.let { activeStates[it.id] }
+    var expanded by remember(conversation.id) { mutableStateOf(false) }
+    var showTaskPicker by remember(conversation.id) { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val toaster = LocalToaster.current
+    val runTitle = stringResource(R.string.automation_ai_approval_run)
+    val queuedMessage = stringResource(R.string.automation_run_queued)
+    val failedMessage = stringResource(R.string.automation_run_failed)
+
+    fun runTask(task: AutomationTask) {
+        if (submitting || task.id in activeStates) return
+        showTaskPicker = false
+        submitting = true
+        scope.launch {
+            try {
+                val run = repository.runNow(task)
+                if (run.state == RunState.SKIPPED) {
+                    toaster.show(run.detail, type = ToastType.Warning)
+                } else {
+                    toaster.show(queuedMessage, type = ToastType.Info)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toaster.show(e.message ?: failedMessage, type = ToastType.Error)
+            } finally {
+                submitting = false
+            }
+        }
+    }
 
     @Composable
     fun MenuItem(
@@ -876,21 +928,47 @@ private fun ChatPageMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
+            val itemCount = if (boundTasks.isEmpty()) 2 else 3
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 2)) {
                 MenuItem(
                     text = stringResource(R.string.chat_page_conversation_map),
                     icon = HugeIcons.LeftToRightListBullet,
                     index = 0,
-                    count = 2,
+                    count = itemCount,
                     onClick = onShowOverview,
                 )
                 MenuItem(
                     text = stringResource(R.string.export_title),
                     icon = HugeIcons.Share04,
                     index = 1,
-                    count = 2,
+                    count = itemCount,
                     onClick = onExport,
                 )
+                if (boundTasks.isNotEmpty()) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(runTitle)
+                                onlyTask?.let {
+                                    val subtitle = listOfNotNull(it.definition.name, onlyTaskState?.label)
+                                    Text(
+                                        text = subtitle.joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                        leadingIcon = { Icon(HugeIcons.CalendarClock, contentDescription = null) },
+                        enabled = !submitting && onlyTaskState == null,
+                        shape = MenuDefaults.itemShape(index = 2, count = itemCount).shape,
+                        onClick = {
+                            expanded = false
+                            if (onlyTask != null) runTask(onlyTask) else showTaskPicker = true
+                        },
+                    )
+                }
             }
             Spacer(Modifier.height(MenuDefaults.GroupSpacing))
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 1, count = 2)) {
@@ -902,6 +980,47 @@ private fun ChatPageMenu(
                     destructive = true,
                     onClick = onDelete,
                 )
+            }
+        }
+    }
+    if (showTaskPicker && boundTasks.isNotEmpty()) {
+        ChatScheduledTaskPicker(
+            title = runTitle,
+            tasks = boundTasks,
+            activeStates = activeStates,
+            onRun = ::runTask,
+            onDismiss = { showTaskPicker = false },
+        )
+    }
+}
+
+@Composable
+private fun ChatScheduledTaskPicker(
+    title: String,
+    tasks: List<AutomationTask>,
+    activeStates: Map<String, RunState>,
+    onRun: (AutomationTask) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = title,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+        )
+        LazyColumn(Modifier.heightIn(max = 400.dp)) {
+            items(tasks, key = { it.id }) { task ->
+                val state = activeStates[task.id]
+                ListItem(
+                    modifier = Modifier.clickable(enabled = state == null, role = Role.Button) { onRun(task) },
+                    supportingContent = state?.let { { Text(it.label) } },
+                    leadingContent = { Icon(HugeIcons.CalendarClock, contentDescription = null) },
+                    trailingContent = if (state == null) {
+                        { Icon(HugeIcons.Play, contentDescription = null) }
+                    } else null,
+                ) {
+                    Text(task.definition.name)
+                }
             }
         }
     }
